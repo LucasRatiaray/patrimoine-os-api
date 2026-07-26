@@ -5,6 +5,13 @@ const envSchema = z.object({
   PORT: z.coerce.number().int().positive().max(65535),
   HOST: z.string().min(1),
   CORS_ORIGIN: z.url(),
+  // Database
+  DB_HOST: z.string().min(1),
+  DB_PORT: z.coerce.number().int().positive().max(65535),
+  DB_USER: z.string().min(1),
+  DB_PASSWORD: z.string().min(1),
+  DB_NAME: z.string().min(1),
+  DB_LOGGING: z.enum(['true', 'false']).transform((v) => v === 'true'),
 });
 
 export type Env = z.infer<typeof envSchema>;

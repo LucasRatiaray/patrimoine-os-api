@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { validateEnv } from './core/config/env.config';
+import { DatabaseModule } from './core/database/database.module';
 
 @Module({
   imports: [
@@ -9,6 +10,7 @@ import { validateEnv } from './core/config/env.config';
       envFilePath: '.env.dev',
       validate: validateEnv,
     }),
+    DatabaseModule,
   ],
   controllers: [],
   providers: [],
