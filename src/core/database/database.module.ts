@@ -10,6 +10,7 @@ import type { Env } from '../config/env.config';
       inject: [ConfigService],
       useFactory: (config: ConfigService<Env, true>) => ({
         type: 'postgres',
+        uuidExtension: 'pgcrypto',
         host: config.get('DB_HOST', { infer: true }),
         port: config.get('DB_PORT', { infer: true }),
         username: config.get('DB_USER', { infer: true }),
