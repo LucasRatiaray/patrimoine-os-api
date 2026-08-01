@@ -3,6 +3,7 @@ import { ConfigModule } from '@nestjs/config';
 import { validateEnv } from './core/config/env.config';
 import { DatabaseModule } from './core/database/database.module';
 import { HealthModule } from './core/health/health.module';
+import { LoggerModule } from './core/logger/logger.module';
 
 @Module({
   imports: [
@@ -11,6 +12,7 @@ import { HealthModule } from './core/health/health.module';
       envFilePath: '.env.dev',
       validate: validateEnv,
     }),
+    LoggerModule,
     DatabaseModule,
     HealthModule,
   ],
