@@ -26,6 +26,9 @@ jobs:
       - name: Format check
         run: npx prettier --check "src/**/*.ts"
 
+      - name: Typecheck
+        run: npm run typecheck
+
       - name: Test
         run: npm test -- --passWithNoTests
 
