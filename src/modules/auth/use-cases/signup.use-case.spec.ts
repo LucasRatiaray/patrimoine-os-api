@@ -4,9 +4,19 @@ import { SignupDto } from '../dto/signup.dto';
 import { PasswordHasherService } from '../services/password-hasher.service';
 import { SignupUseCase } from './signup.use-case';
 
+/** Décrit uniquement ce que le use-case consomme de ses dépendances. */
+type UsersRepositoryMock = {
+  create: jest.Mock<User, [Partial<User>]>;
+  save: jest.Mock<Promise<User>, [User]>;
+};
+
+type PasswordHasherMock = {
+  hash: jest.Mock<Promise<string>, [string]>;
+};
+
 describe('SignupUseCase', () => {
-  let users: jest.Mocked<Pick<Repository<User>, 'create' | 'save'>>;
-  let passwordHasher: jest.Mocked<Pick<PasswordHasherService, 'hash'>>;
+  let users: UsersRepositoryMock;
+  let passwordHasher: PasswordHasherMock;
   let useCase: SignupUseCase;
 
   const dto: SignupDto = {
@@ -19,10 +29,12 @@ describe('SignupUseCase', () => {
 
   beforeEach(() => {
     users = {
-      create: jest.fn((input) => input as User),
-      save: jest.fn(),
+      create: jest.fn((input: Partial<User>) => input as User),
+      save: jest.fn<Promise<User>, [User]>(),
     };
-    passwordHasher = { hash: jest.fn().mockResolvedValue('hashed') };
+    passwordHasher = {
+      hash: jest.fn<Promise<string>, [string]>().mockResolvedValue('hashed'),
+    };
 
     useCase = new SignupUseCase(
       users as unknown as Repository<User>,
@@ -44,5 +56,22 @@ describe('SignupUseCase', () => {
         lastPasswordChangeAt: expect.any(Date) as Date,
       }),
     );
+  });
+
+  it('signale une collision d’email sans lever d’exception', async () => {
+    users.save.mockRejectedValue({ code: '23505' });
+
+    const result = await useCase.execute(dto);
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe('EMAIL_ALREADY_USED');
+    }
+  });
+
+  it('relance les pannes techniques au lieu de les convertir', async () => {
+    users.save.mockRejectedValue(new Error('connexion perdue'));
+
+    await expect(useCase.execute(dto)).rejects.toThrow('connexion perdue');
   });
 });
