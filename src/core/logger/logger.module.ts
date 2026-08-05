@@ -34,6 +34,7 @@ const HEALTH_PATH = '/api/v1/health';
               req.url?.startsWith(HEALTH_PATH) ?? false,
           },
         },
+        forRoutes: ['{*path}'],
       }),
     }),
   ],
