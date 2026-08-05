@@ -6,6 +6,7 @@ import { PasswordHasherService } from './services/password-hasher.service';
 import { JwtModule } from '@nestjs/jwt';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import type { Env } from '../../core/config/env.config';
+import { LoginUseCase } from './use-cases/login.use-case';
 
 @Module({
   imports: [
@@ -22,6 +23,6 @@ import type { Env } from '../../core/config/env.config';
     }),
   ],
   controllers: [AuthController],
-  providers: [SignupUseCase, PasswordHasherService],
+  providers: [SignupUseCase, LoginUseCase, PasswordHasherService],
 })
 export class AuthModule {}

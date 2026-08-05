@@ -1,13 +1,29 @@
-import { Controller, Body, ConflictException, Post } from '@nestjs/common';
+import {
+  Body,
+  ConflictException,
+  Controller,
+  ForbiddenException,
+  HttpCode,
+  HttpException,
+  HttpStatus,
+  Post,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { LoginDto } from '../dto/login.dto';
+import { LoginResponseDto } from '../dto/login-response.dto';
 import { SignupDto } from '../dto/signup.dto';
 import { UserResponseDto } from '../dto/user-response.dto';
+import { LoginUseCase } from '../use-cases/login.use-case';
 import { SignupUseCase } from '../use-cases/signup.use-case';
 
 @ApiTags('auth')
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly signupUseCase: SignupUseCase) {}
+  constructor(
+    private readonly signupUseCase: SignupUseCase,
+    private readonly loginUseCase: LoginUseCase,
+  ) {}
 
   @Post('signup')
   @ApiOperation({ summary: 'Créer un compte propriétaire ou locataire' })
@@ -21,5 +37,38 @@ export class AuthController {
     }
 
     return UserResponseDto.fromEntity(result.value);
+  }
+
+  @Post('login')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Se connecter et obtenir un token d’accès' })
+  @ApiResponse({ status: 200, type: LoginResponseDto })
+  @ApiResponse({ status: 401, description: 'Identifiants invalides' })
+  @ApiResponse({ status: 403, description: 'Compte suspendu ou bloqué' })
+  @ApiResponse({ status: 423, description: 'Compte temporairement verrouillé' })
+  async login(@Body() dto: LoginDto): Promise<LoginResponseDto> {
+    const result = await this.loginUseCase.execute(dto);
+
+    if (result.ok) {
+      return result.value;
+    }
+
+    const { error } = result;
+
+    switch (error.code) {
+      case 'INVALID_CREDENTIALS':
+        throw new UnauthorizedException('Identifiants invalides.');
+      case 'ACCOUNT_LOCKED':
+        throw new HttpException(
+          `Compte verrouillé jusqu'à ${error.until.toISOString()}.`,
+          HttpStatus.LOCKED,
+        );
+      case 'ACCOUNT_NOT_ACTIVE':
+        throw new ForbiddenException("Ce compte n'est pas actif.");
+      default: {
+        const exhaustive: never = error;
+        throw new Error(`Cas de login non traité : ${String(exhaustive)}`);
+      }
+    }
   }
 }
