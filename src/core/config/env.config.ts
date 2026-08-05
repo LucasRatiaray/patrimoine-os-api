@@ -14,6 +14,12 @@ const envSchema = z.object({
   DB_PASSWORD: z.string().min(1),
   DB_NAME: z.string().min(1),
   DB_LOGGING: z.enum(['true', 'false']).transform((v) => v === 'true'),
+
+  // Auth
+  JWT_ACCESS_SECRET: z.string().min(32),
+  JWT_ACCESS_TTL: z.string().regex(/^\d+[smhd]$/, {
+    message: 'Format attendu : un nombre suivi de s, m, h ou d (ex. 15m).',
+  }),
 });
 
 export type Env = z.infer<typeof envSchema>;
