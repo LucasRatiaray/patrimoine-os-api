@@ -3,20 +3,30 @@ import {
   ConflictException,
   Controller,
   ForbiddenException,
+  Get,
   HttpCode,
   HttpException,
   HttpStatus,
   Post,
   UnauthorizedException,
 } from '@nestjs/common';
-import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiOperation,
+  ApiResponse,
+  ApiTags,
+} from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
+import { Public } from '../../../shared/decorators/public.decorator';
+import { CurrentUser } from '../decorators/current-user.decorator';
 import { LoginDto } from '../dto/login.dto';
 import { LoginResponseDto } from '../dto/login-response.dto';
 import { SignupDto } from '../dto/signup.dto';
 import { UserResponseDto } from '../dto/user-response.dto';
+import type { AuthenticatedUser } from '../types/authenticated-user';
+import { GetMeUseCase } from '../use-cases/get-me.use-case';
 import { LoginUseCase } from '../use-cases/login.use-case';
 import { SignupUseCase } from '../use-cases/signup.use-case';
-import { Throttle } from '@nestjs/throttler';
 
 const ONE_MINUTE = 60_000;
 const ONE_HOUR = 60 * ONE_MINUTE;
@@ -27,8 +37,10 @@ export class AuthController {
   constructor(
     private readonly signupUseCase: SignupUseCase,
     private readonly loginUseCase: LoginUseCase,
+    private readonly getMeUseCase: GetMeUseCase,
   ) {}
 
+  @Public()
   @Post('signup')
   @Throttle({ default: { ttl: ONE_HOUR, limit: 5 } })
   @ApiOperation({ summary: 'Créer un compte propriétaire ou locataire' })
@@ -44,6 +56,7 @@ export class AuthController {
     return UserResponseDto.fromEntity(result.value);
   }
 
+  @Public()
   @Post('login')
   @HttpCode(HttpStatus.OK)
   @Throttle({ default: { ttl: ONE_MINUTE, limit: 5 } })
@@ -76,5 +89,22 @@ export class AuthController {
         throw new Error(`Cas de login non traité : ${String(exhaustive)}`);
       }
     }
+  }
+
+  @Get('me')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Profil de l’utilisateur connecté' })
+  @ApiResponse({ status: 200, type: UserResponseDto })
+  @ApiResponse({ status: 401, description: 'Non authentifié' })
+  async me(
+    @CurrentUser() current: AuthenticatedUser,
+  ): Promise<UserResponseDto> {
+    const result = await this.getMeUseCase.execute(current.id);
+
+    if (!result.ok) {
+      throw new UnauthorizedException('Authentification requise.');
+    }
+
+    return UserResponseDto.fromEntity(result.value);
   }
 }

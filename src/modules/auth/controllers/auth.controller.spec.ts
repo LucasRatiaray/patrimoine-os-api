@@ -10,6 +10,8 @@ import { err, ok } from '../../../shared/result';
 import { User, UserRole } from '../../users/entities/user.entity';
 import { LoginDto } from '../dto/login.dto';
 import { SignupDto } from '../dto/signup.dto';
+import type { AuthenticatedUser } from '../types/authenticated-user';
+import { GetMeUseCase } from '../use-cases/get-me.use-case';
 import { LoginUseCase } from '../use-cases/login.use-case';
 import { SignupUseCase } from '../use-cases/signup.use-case';
 import { AuthController } from './auth.controller';
@@ -18,6 +20,12 @@ describe('AuthController', () => {
   let controller: AuthController;
   let signupUseCase: { execute: jest.Mock };
   let loginUseCase: { execute: jest.Mock };
+  let getMeUseCase: { execute: jest.Mock };
+
+  const current: AuthenticatedUser = {
+    id: 'user-1',
+    role: UserRole.Owner,
+  };
 
   const dto: SignupDto = {
     email: 'ada@example.com',
@@ -45,12 +53,14 @@ describe('AuthController', () => {
   beforeEach(async () => {
     signupUseCase = { execute: jest.fn() };
     loginUseCase = { execute: jest.fn() };
+    getMeUseCase = { execute: jest.fn() };
 
     const module: TestingModule = await Test.createTestingModule({
       controllers: [AuthController],
       providers: [
         { provide: SignupUseCase, useValue: signupUseCase },
         { provide: LoginUseCase, useValue: loginUseCase },
+        { provide: GetMeUseCase, useValue: getMeUseCase },
       ],
     }).compile();
 
@@ -119,6 +129,39 @@ describe('AuthController', () => {
 
     await expect(controller.login(loginDto)).rejects.toThrow(
       ForbiddenException,
+    );
+  });
+
+  it('expose le profil de l’utilisateur authentifié, sans son hash', async () => {
+    getMeUseCase.execute.mockResolvedValue(
+      ok({
+        id: 'user-1',
+        email: 'ada@example.com',
+        firstName: 'Ada',
+        lastName: 'Lovelace',
+        role: UserRole.Owner,
+        passwordHash: 'ne-doit-pas-sortir',
+        emailVerifiedAt: null,
+      } as unknown as User),
+    );
+
+    const response = await controller.me(current);
+
+    expect(getMeUseCase.execute).toHaveBeenCalledWith('user-1');
+    expect(response.email).toBe('ada@example.com');
+    expect(response).not.toHaveProperty('passwordHash');
+  });
+
+  it('traduit un utilisateur disparu en 401, pas en 404', async () => {
+    getMeUseCase.execute.mockResolvedValue(err({ code: 'USER_NOT_FOUND' }));
+
+    const error = await captureError(controller.me(current));
+
+    // Le token est cryptographiquement valide mais l'identité n'a plus cours :
+    // c'est l'authentification qui échoue, pas la ressource qui manque.
+    expect(error).toBeInstanceOf(UnauthorizedException);
+    expect((error as UnauthorizedException).getStatus()).toBe(
+      HttpStatus.UNAUTHORIZED,
     );
   });
 });

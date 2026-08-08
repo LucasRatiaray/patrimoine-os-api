@@ -7,6 +7,9 @@ import { JwtModule } from '@nestjs/jwt';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import type { Env } from '../../core/config/env.config';
 import { LoginUseCase } from './use-cases/login.use-case';
+import { GetMeUseCase } from './use-cases/get-me.use-case';
+import { APP_GUARD } from '@nestjs/core';
+import { AccessTokenGuard } from './guards/access-token.guard';
 
 @Module({
   imports: [
@@ -23,6 +26,12 @@ import { LoginUseCase } from './use-cases/login.use-case';
     }),
   ],
   controllers: [AuthController],
-  providers: [SignupUseCase, LoginUseCase, PasswordHasherService],
+  providers: [
+    SignupUseCase,
+    LoginUseCase,
+    GetMeUseCase,
+    PasswordHasherService,
+    { provide: APP_GUARD, useClass: AccessTokenGuard },
+  ],
 })
 export class AuthModule {}

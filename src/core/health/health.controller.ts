@@ -5,7 +5,9 @@ import {
   TypeOrmHealthIndicator,
 } from '@nestjs/terminus';
 import { SkipThrottle } from '@nestjs/throttler';
+import { Public } from '../../shared/decorators/public.decorator';
 
+@Public()
 @SkipThrottle()
 @Controller('health')
 export class HealthController {
