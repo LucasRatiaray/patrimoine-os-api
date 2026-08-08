@@ -8,7 +8,9 @@ services:
       POSTGRES_PASSWORD: ${DB_PASSWORD}
       POSTGRES_DB: ${DB_NAME}
     ports:
-      - ${DB_PORT}:5432
+      # Sans prefixe d'adresse, Docker publie sur 0.0.0.0 : la base etait
+      # joignable depuis tout le reseau local. Restreint au loopback.
+      - 127.0.0.1:${DB_PORT}:5432
     volumes:
       - postgres_data:/var/lib/postgresql
     healthcheck:
