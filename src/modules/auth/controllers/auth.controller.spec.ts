@@ -15,6 +15,7 @@ import { SignupDto } from '../dto/signup.dto';
 import type { AuthenticatedUser } from '../types/authenticated-user';
 import { GetMeUseCase } from '../use-cases/get-me.use-case';
 import { LoginUseCase } from '../use-cases/login.use-case';
+import { RefreshUseCase } from '../use-cases/refresh.use-case';
 import { SignupUseCase } from '../use-cases/signup.use-case';
 import { AuthController } from './auth.controller';
 
@@ -23,7 +24,8 @@ describe('AuthController', () => {
   let signupUseCase: { execute: jest.Mock };
   let loginUseCase: { execute: jest.Mock };
   let getMeUseCase: { execute: jest.Mock };
-  let response: { cookie: jest.Mock };
+  let refreshUseCase: { execute: jest.Mock };
+  let response: { cookie: jest.Mock; clearCookie: jest.Mock };
 
   /** Requête minimale : le controller ne lit que deux en-têtes. */
   function makeRequest(headers: Record<string, string> = {}): Request {
@@ -62,7 +64,8 @@ describe('AuthController', () => {
     signupUseCase = { execute: jest.fn() };
     loginUseCase = { execute: jest.fn() };
     getMeUseCase = { execute: jest.fn() };
-    response = { cookie: jest.fn() };
+    refreshUseCase = { execute: jest.fn() };
+    response = { cookie: jest.fn(), clearCookie: jest.fn() };
 
     const module: TestingModule = await Test.createTestingModule({
       controllers: [AuthController],
@@ -70,6 +73,7 @@ describe('AuthController', () => {
         { provide: SignupUseCase, useValue: signupUseCase },
         { provide: LoginUseCase, useValue: loginUseCase },
         { provide: GetMeUseCase, useValue: getMeUseCase },
+        { provide: RefreshUseCase, useValue: refreshUseCase },
         {
           provide: ConfigService,
           useValue: {
@@ -215,6 +219,56 @@ describe('AuthController', () => {
         response as unknown as Response,
       ),
     ).rejects.toThrow(ForbiddenException);
+  });
+
+  it('renouvelle la paire à partir du cookie', async () => {
+    refreshUseCase.execute.mockResolvedValue(
+      ok({ accessToken: 'nouvel-acces', refreshToken: 'nouveau-refresh' }),
+    );
+    const request = makeRequest();
+    (request as unknown as { cookies: Record<string, string> }).cookies = {
+      refresh_token: 'ancien-refresh',
+    };
+
+    const body = await controller.refresh(
+      {},
+      request,
+      response as unknown as Response,
+    );
+
+    expect(refreshUseCase.execute).toHaveBeenCalledWith('ancien-refresh', null);
+    expect(body).toEqual({ accessToken: 'nouvel-acces' });
+  });
+
+  it('refuse un appel sans token, sans solliciter le use-case', async () => {
+    await expect(
+      controller.refresh({}, makeRequest(), response as unknown as Response),
+    ).rejects.toThrow(UnauthorizedException);
+
+    expect(refreshUseCase.execute).not.toHaveBeenCalled();
+  });
+
+  it('répond la même chose à un rejeu qu’à un token inconnu', async () => {
+    const messages: string[] = [];
+
+    for (const code of ['TOKEN_REUSED', 'INVALID_REFRESH_TOKEN']) {
+      refreshUseCase.execute.mockResolvedValue(err({ code }));
+
+      const error = await captureError(
+        controller.refresh(
+          { refreshToken: 'peu-importe' },
+          makeRequest({ 'x-client-type': 'mobile' }),
+          response as unknown as Response,
+        ),
+      );
+
+      expect(error).toBeInstanceOf(UnauthorizedException);
+      messages.push((error as UnauthorizedException).message);
+    }
+
+    // Signaler la détection renseignerait l'attaquant sur l'état de son vol.
+    expect(messages[0]).toBe(messages[1]);
+    expect(response.clearCookie).toHaveBeenCalledTimes(2);
   });
 
   it('expose le profil de l’utilisateur authentifié, sans son hash', async () => {

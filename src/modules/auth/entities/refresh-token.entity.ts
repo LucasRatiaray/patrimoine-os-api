@@ -55,8 +55,4 @@ export class RefreshToken {
   isExpired(now: Date = new Date()): boolean {
     return this.expiresAt <= now;
   }
-
-  isUsable(now: Date = new Date()): boolean {
-    return !this.isUsed() && !this.isRevoked() && !this.isExpired(now);
-  }
 }

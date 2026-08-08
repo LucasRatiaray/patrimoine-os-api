@@ -24,6 +24,8 @@ import { Throttle } from '@nestjs/throttler';
 import type { Env } from '../../../core/config/env.config';
 import {
   REFRESH_COOKIE_NAME,
+  clearRefreshCookieOptions,
+  readRefreshToken,
   readUserAgent,
   refreshCookieOptions,
   wantsBodyTransport,
@@ -31,12 +33,15 @@ import {
 import { Public } from '../../../shared/decorators/public.decorator';
 import { CurrentUser } from '../decorators/current-user.decorator';
 import { LoginDto } from '../dto/login.dto';
+import { RefreshDto } from '../dto/refresh.dto';
 import { LoginResponseDto } from '../dto/login-response.dto';
 import { SignupDto } from '../dto/signup.dto';
 import { UserResponseDto } from '../dto/user-response.dto';
 import type { AuthenticatedUser } from '../types/authenticated-user';
 import { GetMeUseCase } from '../use-cases/get-me.use-case';
+import type { TokenPair } from '../services/token.service';
 import { LoginUseCase } from '../use-cases/login.use-case';
+import { RefreshUseCase } from '../use-cases/refresh.use-case';
 import { SignupUseCase } from '../use-cases/signup.use-case';
 
 const ONE_MINUTE = 60_000;
@@ -49,9 +54,34 @@ export class AuthController {
   constructor(
     private readonly signupUseCase: SignupUseCase,
     private readonly loginUseCase: LoginUseCase,
+    private readonly refreshUseCase: RefreshUseCase,
     private readonly getMeUseCase: GetMeUseCase,
     private readonly config: ConfigService<Env, true>,
   ) {}
+
+  private isProduction(): boolean {
+    return this.config.get('NODE_ENV', { infer: true }) === 'production';
+  }
+
+  private sendTokenPair(
+    pair: TokenPair,
+    request: Request,
+    response: Response,
+  ): LoginResponseDto {
+    if (wantsBodyTransport(request)) {
+      return pair;
+    }
+
+    const ttlDays = this.config.get('REFRESH_TOKEN_TTL_DAYS', { infer: true });
+
+    response.cookie(
+      REFRESH_COOKIE_NAME,
+      pair.refreshToken,
+      refreshCookieOptions(this.isProduction(), ttlDays * MS_PER_DAY),
+    );
+
+    return { accessToken: pair.accessToken };
+  }
 
   @Public()
   @Post('signup')
@@ -86,25 +116,7 @@ export class AuthController {
     const result = await this.loginUseCase.execute(dto, readUserAgent(request));
 
     if (result.ok) {
-      const { accessToken, refreshToken } = result.value;
-
-      if (wantsBodyTransport(request)) {
-        return { accessToken, refreshToken };
-      }
-
-      const ttlDays = this.config.get('REFRESH_TOKEN_TTL_DAYS', {
-        infer: true,
-      });
-      response.cookie(
-        REFRESH_COOKIE_NAME,
-        refreshToken,
-        refreshCookieOptions(
-          this.config.get('NODE_ENV', { infer: true }) === 'production',
-          ttlDays * MS_PER_DAY,
-        ),
-      );
-
-      return { accessToken };
+      return this.sendTokenPair(result.value, request, response);
     }
 
     const { error } = result;
@@ -122,6 +134,56 @@ export class AuthController {
       default: {
         const exhaustive: never = error;
         throw new Error(`Cas de login non traité : ${String(exhaustive)}`);
+      }
+    }
+  }
+
+  @Public()
+  @Post('refresh')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { ttl: ONE_MINUTE, limit: 10 } })
+  @ApiOperation({ summary: 'Renouveler la paire de tokens' })
+  @ApiResponse({ status: 200, type: LoginResponseDto })
+  @ApiResponse({ status: 401, description: 'Refresh token invalide ou rejoué' })
+  @ApiResponse({ status: 403, description: 'Compte suspendu ou bloqué' })
+  async refresh(
+    @Body() dto: RefreshDto,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<LoginResponseDto> {
+    const presented = readRefreshToken(request, dto.refreshToken);
+
+    if (presented === null) {
+      throw new UnauthorizedException('Session expirée, reconnectez-vous.');
+    }
+
+    const result = await this.refreshUseCase.execute(
+      presented,
+      readUserAgent(request),
+    );
+
+    if (result.ok) {
+      return this.sendTokenPair(result.value, request, response);
+    }
+
+    response.clearCookie(
+      REFRESH_COOKIE_NAME,
+      clearRefreshCookieOptions(this.isProduction()),
+    );
+
+    const { error } = result;
+
+    switch (error.code) {
+      // Un rejeu détecté répond exactement comme un token inconnu : signaler
+      // la détection renseignerait l'attaquant sur l'état de son vol.
+      case 'INVALID_REFRESH_TOKEN':
+      case 'TOKEN_REUSED':
+        throw new UnauthorizedException('Session expirée, reconnectez-vous.');
+      case 'ACCOUNT_NOT_ACTIVE':
+        throw new ForbiddenException("Ce compte n'est pas actif.");
+      default: {
+        const exhaustive: never = error;
+        throw new Error(`Cas de refresh non traité : ${String(exhaustive)}`);
       }
     }
   }
