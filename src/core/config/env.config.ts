@@ -20,6 +20,8 @@ const envSchema = z.object({
   JWT_ACCESS_TTL: z.string().regex(/^\d+[smhd]$/, {
     message: 'Format attendu : un nombre suivi de s, m, h ou d (ex. 15m).',
   }),
+
+  REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().max(90),
 });
 
 export type Env = z.infer<typeof envSchema>;
