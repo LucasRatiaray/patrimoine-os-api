@@ -1,15 +1,23 @@
 import { NestFactory } from '@nestjs/core';
-import { AppModule } from './app.module';
 import { ValidationPipe } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { Logger } from 'nestjs-pino';
+import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './core/filters/http-exception.filter';
 import { setupSwagger } from './core/config/swagger.config';
-import { Logger } from 'nestjs-pino';
+import type { Env } from './core/config/env.config';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, { bufferLogs: true });
   app.useLogger(app.get(Logger));
 
+  const config = app.get<ConfigService<Env, true>>(ConfigService);
+
   app.setGlobalPrefix('api/v1');
+  app.enableCors({
+    origin: config.get('CORS_ORIGIN', { infer: true }),
+    credentials: true,
+  });
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,
@@ -19,6 +27,10 @@ async function bootstrap() {
   );
   app.useGlobalFilters(new HttpExceptionFilter());
   setupSwagger(app);
-  await app.listen(process.env.PORT ?? 3000);
+
+  await app.listen(
+    config.get('PORT', { infer: true }),
+    config.get('HOST', { infer: true }),
+  );
 }
 bootstrap();
