@@ -16,6 +16,10 @@ import { SignupDto } from '../dto/signup.dto';
 import { UserResponseDto } from '../dto/user-response.dto';
 import { LoginUseCase } from '../use-cases/login.use-case';
 import { SignupUseCase } from '../use-cases/signup.use-case';
+import { Throttle } from '@nestjs/throttler';
+
+const ONE_MINUTE = 60_000;
+const ONE_HOUR = 60 * ONE_MINUTE;
 
 @ApiTags('auth')
 @Controller('auth')
@@ -26,6 +30,7 @@ export class AuthController {
   ) {}
 
   @Post('signup')
+  @Throttle({ default: { ttl: ONE_HOUR, limit: 5 } })
   @ApiOperation({ summary: 'Créer un compte propriétaire ou locataire' })
   @ApiResponse({ status: 201, type: UserResponseDto })
   @ApiResponse({ status: 409, description: 'Email déjà utilisé' })
@@ -41,6 +46,7 @@ export class AuthController {
 
   @Post('login')
   @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { ttl: ONE_MINUTE, limit: 5 } })
   @ApiOperation({ summary: 'Se connecter et obtenir un token d’accès' })
   @ApiResponse({ status: 200, type: LoginResponseDto })
   @ApiResponse({ status: 401, description: 'Identifiants invalides' })
