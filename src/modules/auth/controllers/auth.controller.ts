@@ -8,8 +8,12 @@ import {
   HttpException,
   HttpStatus,
   Post,
+  Req,
+  Res,
   UnauthorizedException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import type { Request, Response } from 'express';
 import {
   ApiBearerAuth,
   ApiOperation,
@@ -17,6 +21,13 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
+import type { Env } from '../../../core/config/env.config';
+import {
+  REFRESH_COOKIE_NAME,
+  readUserAgent,
+  refreshCookieOptions,
+  wantsBodyTransport,
+} from './refresh-cookie';
 import { Public } from '../../../shared/decorators/public.decorator';
 import { CurrentUser } from '../decorators/current-user.decorator';
 import { LoginDto } from '../dto/login.dto';
@@ -30,6 +41,7 @@ import { SignupUseCase } from '../use-cases/signup.use-case';
 
 const ONE_MINUTE = 60_000;
 const ONE_HOUR = 60 * ONE_MINUTE;
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 @ApiTags('auth')
 @Controller('auth')
@@ -38,6 +50,7 @@ export class AuthController {
     private readonly signupUseCase: SignupUseCase,
     private readonly loginUseCase: LoginUseCase,
     private readonly getMeUseCase: GetMeUseCase,
+    private readonly config: ConfigService<Env, true>,
   ) {}
 
   @Public()
@@ -65,11 +78,33 @@ export class AuthController {
   @ApiResponse({ status: 401, description: 'Identifiants invalides' })
   @ApiResponse({ status: 403, description: 'Compte suspendu ou bloqué' })
   @ApiResponse({ status: 423, description: 'Compte temporairement verrouillé' })
-  async login(@Body() dto: LoginDto): Promise<LoginResponseDto> {
-    const result = await this.loginUseCase.execute(dto);
+  async login(
+    @Body() dto: LoginDto,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<LoginResponseDto> {
+    const result = await this.loginUseCase.execute(dto, readUserAgent(request));
 
     if (result.ok) {
-      return result.value;
+      const { accessToken, refreshToken } = result.value;
+
+      if (wantsBodyTransport(request)) {
+        return { accessToken, refreshToken };
+      }
+
+      const ttlDays = this.config.get('REFRESH_TOKEN_TTL_DAYS', {
+        infer: true,
+      });
+      response.cookie(
+        REFRESH_COOKIE_NAME,
+        refreshToken,
+        refreshCookieOptions(
+          this.config.get('NODE_ENV', { infer: true }) === 'production',
+          ttlDays * MS_PER_DAY,
+        ),
+      );
+
+      return { accessToken };
     }
 
     const { error } = result;

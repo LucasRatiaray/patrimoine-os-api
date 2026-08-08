@@ -5,7 +5,9 @@ import {
   HttpStatus,
   UnauthorizedException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Test, TestingModule } from '@nestjs/testing';
+import type { Request, Response } from 'express';
 import { err, ok } from '../../../shared/result';
 import { User, UserRole } from '../../users/entities/user.entity';
 import { LoginDto } from '../dto/login.dto';
@@ -21,6 +23,12 @@ describe('AuthController', () => {
   let signupUseCase: { execute: jest.Mock };
   let loginUseCase: { execute: jest.Mock };
   let getMeUseCase: { execute: jest.Mock };
+  let response: { cookie: jest.Mock };
+
+  /** Requête minimale : le controller ne lit que deux en-têtes. */
+  function makeRequest(headers: Record<string, string> = {}): Request {
+    return { headers } as unknown as Request;
+  }
 
   const current: AuthenticatedUser = {
     id: 'user-1',
@@ -54,6 +62,7 @@ describe('AuthController', () => {
     signupUseCase = { execute: jest.fn() };
     loginUseCase = { execute: jest.fn() };
     getMeUseCase = { execute: jest.fn() };
+    response = { cookie: jest.fn() };
 
     const module: TestingModule = await Test.createTestingModule({
       controllers: [AuthController],
@@ -61,6 +70,13 @@ describe('AuthController', () => {
         { provide: SignupUseCase, useValue: signupUseCase },
         { provide: LoginUseCase, useValue: loginUseCase },
         { provide: GetMeUseCase, useValue: getMeUseCase },
+        {
+          provide: ConfigService,
+          useValue: {
+            get: (key: string) =>
+              key === 'REFRESH_TOKEN_TTL_DAYS' ? 7 : 'development',
+          },
+        },
       ],
     }).compile();
 
@@ -92,12 +108,67 @@ describe('AuthController', () => {
     await expect(controller.signup(dto)).rejects.toThrow(ConflictException);
   });
 
-  it('renvoie le token quand la connexion réussit', async () => {
-    loginUseCase.execute.mockResolvedValue(ok({ accessToken: 'jeton-signé' }));
+  it('pose le refresh en cookie httpOnly et ne le met pas dans le corps', async () => {
+    loginUseCase.execute.mockResolvedValue(
+      ok({ accessToken: 'jeton-signé', refreshToken: 'refresh-brut' }),
+    );
 
-    const response = await controller.login(loginDto);
+    const body = await controller.login(
+      loginDto,
+      makeRequest(),
+      response as unknown as Response,
+    );
 
-    expect(response).toEqual({ accessToken: 'jeton-signé' });
+    // Le renvoyer aussi dans le corps le rendrait lisible en JavaScript,
+    // ce qui annulerait la protection du httpOnly.
+    expect(body).toEqual({ accessToken: 'jeton-signé' });
+    expect(response.cookie).toHaveBeenCalledWith(
+      'refresh_token',
+      'refresh-brut',
+      expect.objectContaining({
+        httpOnly: true,
+        sameSite: 'strict',
+        path: '/api/v1/auth',
+      }) as object,
+    );
+  });
+
+  it('renvoie le refresh dans le corps pour un client mobile', async () => {
+    loginUseCase.execute.mockResolvedValue(
+      ok({ accessToken: 'jeton-signé', refreshToken: 'refresh-brut' }),
+    );
+
+    const body = await controller.login(
+      loginDto,
+      makeRequest({ 'x-client-type': 'mobile' }),
+      response as unknown as Response,
+    );
+
+    expect(body).toEqual({
+      accessToken: 'jeton-signé',
+      refreshToken: 'refresh-brut',
+    });
+    expect(response.cookie).not.toHaveBeenCalled();
+  });
+
+  it('tronque un user-agent démesuré avant de le transmettre', async () => {
+    loginUseCase.execute.mockResolvedValue(
+      ok({ accessToken: 'jeton-signé', refreshToken: 'refresh-brut' }),
+    );
+
+    await controller.login(
+      loginDto,
+      makeRequest({ 'user-agent': 'x'.repeat(10_000) }),
+      response as unknown as Response,
+    );
+
+    // La colonne fait 255 caractères et l'en-tête vient du client :
+    // sans troncature, un curl suffirait à provoquer un 500.
+    const [, userAgent] = loginUseCase.execute.mock.calls[0] as [
+      unknown,
+      string,
+    ];
+    expect(userAgent).toHaveLength(255);
   });
 
   it('traduit des identifiants invalides en 401', async () => {
@@ -105,9 +176,13 @@ describe('AuthController', () => {
       err({ code: 'INVALID_CREDENTIALS' }),
     );
 
-    await expect(controller.login(loginDto)).rejects.toThrow(
-      UnauthorizedException,
-    );
+    await expect(
+      controller.login(
+        loginDto,
+        makeRequest(),
+        response as unknown as Response,
+      ),
+    ).rejects.toThrow(UnauthorizedException);
   });
 
   it('traduit un compte verrouillé en 423 et annonce la date de déverrouillage', async () => {
@@ -116,7 +191,13 @@ describe('AuthController', () => {
       err({ code: 'ACCOUNT_LOCKED', until }),
     );
 
-    const error = await captureError(controller.login(loginDto));
+    const error = await captureError(
+      controller.login(
+        loginDto,
+        makeRequest(),
+        response as unknown as Response,
+      ),
+    );
 
     // Nest ne fournit pas de LockedException : le code est passé explicitement.
     expect(error).toBeInstanceOf(HttpException);
@@ -127,9 +208,13 @@ describe('AuthController', () => {
   it('traduit un compte inactif en 403', async () => {
     loginUseCase.execute.mockResolvedValue(err({ code: 'ACCOUNT_NOT_ACTIVE' }));
 
-    await expect(controller.login(loginDto)).rejects.toThrow(
-      ForbiddenException,
-    );
+    await expect(
+      controller.login(
+        loginDto,
+        makeRequest(),
+        response as unknown as Response,
+      ),
+    ).rejects.toThrow(ForbiddenException);
   });
 
   it('expose le profil de l’utilisateur authentifié, sans son hash', async () => {

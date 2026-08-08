@@ -1,11 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { JwtService } from '@nestjs/jwt';
 import { Repository } from 'typeorm';
 import { err, ok, type Result } from '../../../shared/result';
 import { User } from '../../users/entities/user.entity';
 import { LoginDto } from '../dto/login.dto';
 import { PasswordHasherService } from '../services/password-hasher.service';
+import { TokenService, type TokenPair } from '../services/token.service';
 
 export type LoginError =
   | { code: 'INVALID_CREDENTIALS' }
@@ -25,12 +25,13 @@ export class LoginUseCase {
     @InjectRepository(User)
     private readonly users: Repository<User>,
     private readonly passwordHasher: PasswordHasherService,
-    private readonly jwt: JwtService,
+    private readonly tokens: TokenService,
   ) {}
 
   async execute(
     dto: LoginDto,
-  ): Promise<Result<{ accessToken: string }, LoginError>> {
+    userAgent: string | null,
+  ): Promise<Result<TokenPair, LoginError>> {
     const now = new Date();
 
     const user = await this.users
@@ -80,11 +81,6 @@ export class LoginUseCase {
       lastLoginAt: now,
     });
 
-    const accessToken = await this.jwt.signAsync({
-      sub: user.id,
-      role: user.role,
-    });
-
-    return ok({ accessToken });
+    return ok(await this.tokens.issuePair(user, userAgent, now));
   }
 }

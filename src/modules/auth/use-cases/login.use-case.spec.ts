@@ -1,8 +1,8 @@
-import { JwtService } from '@nestjs/jwt';
 import { Repository, UpdateResult } from 'typeorm';
 import { User, UserRole, UserStatus } from '../../users/entities/user.entity';
 import { LoginDto } from '../dto/login.dto';
 import { PasswordHasherService } from '../services/password-hasher.service';
+import { TokenService, type TokenPair } from '../services/token.service';
 import { LoginUseCase } from './login.use-case';
 
 /** Décrit uniquement ce que le use-case consomme de ses dépendances. */
@@ -21,8 +21,8 @@ type PasswordHasherMock = {
   verify: jest.Mock<Promise<boolean>, [string, string]>;
 };
 
-type JwtServiceMock = {
-  signAsync: jest.Mock<Promise<string>, [Record<string, unknown>]>;
+type TokenServiceMock = {
+  issuePair: jest.Mock<Promise<TokenPair>, [User, string | null, Date]>;
 };
 
 /**
@@ -50,7 +50,7 @@ describe('LoginUseCase', () => {
   let users: UsersRepositoryMock;
   let queryBuilder: QueryBuilderMock;
   let passwordHasher: PasswordHasherMock;
-  let jwt: JwtServiceMock;
+  let tokens: TokenServiceMock;
   let useCase: LoginUseCase;
 
   const dto: LoginDto = {
@@ -87,16 +87,19 @@ describe('LoginUseCase', () => {
         .mockResolvedValue(false),
     };
 
-    jwt = {
-      signAsync: jest
-        .fn<Promise<string>, [Record<string, unknown>]>()
-        .mockResolvedValue('jeton-signé'),
+    tokens = {
+      issuePair: jest
+        .fn<Promise<TokenPair>, [User, string | null, Date]>()
+        .mockResolvedValue({
+          accessToken: 'jeton-signé',
+          refreshToken: 'refresh-brut',
+        }),
     };
 
     useCase = new LoginUseCase(
       users as unknown as Repository<User>,
       passwordHasher as unknown as PasswordHasherService,
-      jwt as unknown as JwtService,
+      tokens as unknown as TokenService,
     );
   });
 
@@ -104,7 +107,7 @@ describe('LoginUseCase', () => {
     givenUser(makeUser({ failedLoginCount: 3 }));
     passwordHasher.verify.mockResolvedValue(true);
 
-    const result = await useCase.execute(dto);
+    const result = await useCase.execute(dto, null);
 
     expect(result.ok).toBe(true);
     if (result.ok) {
@@ -117,23 +120,37 @@ describe('LoginUseCase', () => {
     });
   });
 
-  it('ne met que sub et role dans le token, jamais de donnée personnelle', async () => {
-    givenUser(makeUser());
+  it('délègue l’émission de la paire, en transmettant le user-agent', async () => {
+    const user = makeUser();
+    givenUser(user);
     passwordHasher.verify.mockResolvedValue(true);
 
-    await useCase.execute(dto);
+    const result = await useCase.execute(dto, 'Firefox/142.0');
 
-    // Égalité stricte : l'ajout d'un email ou d'un nom ferait échouer ce test.
-    expect(jwt.signAsync).toHaveBeenCalledWith({
-      sub: 'user-1',
-      role: UserRole.Owner,
-    });
+    expect(tokens.issuePair).toHaveBeenCalledWith(
+      user,
+      'Firefox/142.0',
+      expect.any(Date) as Date,
+    );
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value.refreshToken).toBe('refresh-brut');
+    }
+  });
+
+  it('n’émet aucune paire quand l’authentification échoue', async () => {
+    givenUser(makeUser());
+    passwordHasher.verify.mockResolvedValue(false);
+
+    await useCase.execute(dto, null);
+
+    expect(tokens.issuePair).not.toHaveBeenCalled();
   });
 
   it('vérifie quand même un hash sur un email inconnu, pour égaliser le temps de réponse', async () => {
     givenUser(null);
 
-    const result = await useCase.execute(dto);
+    const result = await useCase.execute(dto, null);
 
     expect(result.ok).toBe(false);
     if (!result.ok) {
@@ -152,7 +169,7 @@ describe('LoginUseCase', () => {
     givenUser(makeUser({ failedLoginCount: 1 }));
     passwordHasher.verify.mockResolvedValue(false);
 
-    const result = await useCase.execute(dto);
+    const result = await useCase.execute(dto, null);
 
     expect(result.ok).toBe(false);
     expect(users.update).toHaveBeenCalledWith('user-1', {
@@ -165,7 +182,7 @@ describe('LoginUseCase', () => {
     givenUser(makeUser({ failedLoginCount: 4 }));
     passwordHasher.verify.mockResolvedValue(false);
 
-    await useCase.execute(dto);
+    await useCase.execute(dto, null);
 
     expect(users.update).toHaveBeenCalledWith('user-1', {
       failedLoginCount: 5,
@@ -177,7 +194,7 @@ describe('LoginUseCase', () => {
     const lockedUntil = new Date(Date.now() + 60_000);
     givenUser(makeUser({ failedLoginCount: 5, lockedUntil }));
 
-    const result = await useCase.execute(dto);
+    const result = await useCase.execute(dto, null);
 
     expect(result.ok).toBe(false);
     if (!result.ok && result.error.code === 'ACCOUNT_LOCKED') {
@@ -198,7 +215,7 @@ describe('LoginUseCase', () => {
     );
     passwordHasher.verify.mockResolvedValue(false);
 
-    await useCase.execute(dto);
+    await useCase.execute(dto, null);
 
     // 5 échecs oubliés, puis 1 pour la tentative en cours : sans la remise à
     // zéro, une seule faute de frappe reverrouillerait le compte.
@@ -212,7 +229,7 @@ describe('LoginUseCase', () => {
     givenUser(makeUser({ status: UserStatus.Suspended }));
     passwordHasher.verify.mockResolvedValue(true);
 
-    const result = await useCase.execute(dto);
+    const result = await useCase.execute(dto, null);
 
     expect(result.ok).toBe(false);
     if (!result.ok) {
