@@ -43,6 +43,7 @@ import type { TokenPair } from '../services/token.service';
 import { LoginUseCase } from '../use-cases/login.use-case';
 import { RefreshUseCase } from '../use-cases/refresh.use-case';
 import { SignupUseCase } from '../use-cases/signup.use-case';
+import { LogoutUseCase } from '../use-cases/logout.use-case';
 
 const ONE_MINUTE = 60_000;
 const ONE_HOUR = 60 * ONE_MINUTE;
@@ -55,6 +56,7 @@ export class AuthController {
     private readonly signupUseCase: SignupUseCase,
     private readonly loginUseCase: LoginUseCase,
     private readonly refreshUseCase: RefreshUseCase,
+    private readonly logoutUseCase: LogoutUseCase,
     private readonly getMeUseCase: GetMeUseCase,
     private readonly config: ConfigService<Env, true>,
   ) {}
@@ -186,6 +188,28 @@ export class AuthController {
         throw new Error(`Cas de refresh non traité : ${String(exhaustive)}`);
       }
     }
+  }
+
+  @Public()
+  @Post('logout')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Révoquer la session courante' })
+  @ApiResponse({ status: 204, description: 'Session révoquée' })
+  async logout(
+    @Body() dto: RefreshDto,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<void> {
+    const presented = readRefreshToken(request, dto.refreshToken);
+
+    if (presented !== null) {
+      await this.logoutUseCase.execute(presented);
+    }
+
+    response.clearCookie(
+      REFRESH_COOKIE_NAME,
+      clearRefreshCookieOptions(this.isProduction()),
+    );
   }
 
   @Get('me')

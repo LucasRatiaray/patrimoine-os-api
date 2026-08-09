@@ -14,6 +14,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { RefreshToken } from './entities/refresh-token.entity';
 import { TokenService } from './services/token.service';
 import { RefreshUseCase } from './use-cases/refresh.use-case';
+import { LogoutUseCase } from './use-cases/logout.use-case';
 
 @Module({
   imports: [
@@ -36,6 +37,7 @@ import { RefreshUseCase } from './use-cases/refresh.use-case';
     LoginUseCase,
     GetMeUseCase,
     RefreshUseCase,
+    LogoutUseCase,
     PasswordHasherService,
     TokenService,
     { provide: APP_GUARD, useClass: AccessTokenGuard },

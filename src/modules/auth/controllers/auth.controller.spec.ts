@@ -18,6 +18,7 @@ import { LoginUseCase } from '../use-cases/login.use-case';
 import { RefreshUseCase } from '../use-cases/refresh.use-case';
 import { SignupUseCase } from '../use-cases/signup.use-case';
 import { AuthController } from './auth.controller';
+import { LogoutUseCase } from '../use-cases/logout.use-case';
 
 describe('AuthController', () => {
   let controller: AuthController;
@@ -25,6 +26,7 @@ describe('AuthController', () => {
   let loginUseCase: { execute: jest.Mock };
   let getMeUseCase: { execute: jest.Mock };
   let refreshUseCase: { execute: jest.Mock };
+  let logoutUseCase: { execute: jest.Mock };
   let response: { cookie: jest.Mock; clearCookie: jest.Mock };
 
   /** Requête minimale : le controller ne lit que deux en-têtes. */
@@ -65,6 +67,7 @@ describe('AuthController', () => {
     loginUseCase = { execute: jest.fn() };
     getMeUseCase = { execute: jest.fn() };
     refreshUseCase = { execute: jest.fn() };
+    logoutUseCase = { execute: jest.fn() };
     response = { cookie: jest.fn(), clearCookie: jest.fn() };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -72,6 +75,7 @@ describe('AuthController', () => {
       providers: [
         { provide: SignupUseCase, useValue: signupUseCase },
         { provide: LoginUseCase, useValue: loginUseCase },
+        { provide: LogoutUseCase, useValue: logoutUseCase },
         { provide: GetMeUseCase, useValue: getMeUseCase },
         { provide: RefreshUseCase, useValue: refreshUseCase },
         {
@@ -302,5 +306,28 @@ describe('AuthController', () => {
     expect((error as UnauthorizedException).getStatus()).toBe(
       HttpStatus.UNAUTHORIZED,
     );
+  });
+
+  it('révoque le token du cookie et efface le cookie', async () => {
+    const request = makeRequest();
+    (request as unknown as { cookies: Record<string, string> }).cookies = {
+      refresh_token: 'refresh-brut',
+    };
+
+    await controller.logout({}, request, response as unknown as Response);
+
+    expect(logoutUseCase.execute).toHaveBeenCalledWith('refresh-brut');
+    expect(response.clearCookie).toHaveBeenCalledWith(
+      'refresh_token',
+      expect.objectContaining({ path: '/api/v1/auth' }) as object,
+    );
+  });
+
+  it('répond sans erreur à un logout sans token', async () => {
+    await expect(
+      controller.logout({}, makeRequest(), response as unknown as Response),
+    ).resolves.toBeUndefined();
+
+    expect(logoutUseCase.execute).not.toHaveBeenCalled();
   });
 });
