@@ -1,0 +1,107 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import nodemailer, { type Transporter } from 'nodemailer';
+import type { Env } from '../config/env.config';
+
+@Injectable()
+export class MailService {
+  private readonly logger = new Logger(MailService.name);
+  private readonly transporter: Transporter;
+  private readonly from: string;
+  private readonly frontendUrl: string;
+
+  constructor(private readonly config: ConfigService<Env, true>) {
+    const host = this.config.get('SMTP_HOST', { infer: true });
+    const port = this.config.get('SMTP_PORT', { infer: true });
+    const user = this.config.get('SMTP_USER', { infer: true });
+    const pass = this.config.get('SMTP_PASSWORD', { infer: true });
+
+    this.from = this.config.get('MAIL_FROM', { infer: true });
+    this.frontendUrl = this.config.get('FRONTEND_URL', { infer: true });
+
+    this.transporter = nodemailer.createTransport({
+      host,
+      port,
+      secure: port === 465,
+      auth: user && pass ? { user, pass } : undefined,
+    });
+  }
+
+  async sendVerificationEmail(
+    to: string,
+    firstName: string,
+    token: string,
+  ): Promise<boolean> {
+    const verifyUrl = `${this.frontendUrl}/verify-email?token=${token}&email=${encodeURIComponent(to)}`;
+    const html = `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 8px;">
+        <h2 style="color: #3b82f6; margin-top: 0;">Bienvenue sur PatrimoineOS !</h2>
+        <p>Bonjour ${firstName},</p>
+        <p>Merci pour votre inscription. Afin de confirmer votre compte et sécuriser vos accès, veuillez cliquer sur le bouton ci-dessous :</p>
+        <div style="text-align: center; margin: 32px 0;">
+          <a href="${verifyUrl}" style="background-color: #3b82f6; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">
+            Confirmer mon adresse e-mail
+          </a>
+        </div>
+        <p style="color: #6b7280; font-size: 14px;">Ou copiez ce lien dans votre navigateur :<br /><a href="${verifyUrl}">${verifyUrl}</a></p>
+        <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 24px 0;" />
+        <p style="color: #9ca3af; font-size: 12px;">Ce lien expirera dans 24 heures. Si vous n'avez pas créé de compte, vous pouvez ignorer cet e-mail.</p>
+      </div>
+    `;
+
+    try {
+      await this.transporter.sendMail({
+        from: this.from,
+        to,
+        subject: 'Vérifiez votre adresse e-mail — PatrimoineOS',
+        html,
+      });
+      this.logger.log(`Verification email sent to ${to}`);
+      return true;
+    } catch (error) {
+      this.logger.error(
+        `Failed to send verification email to ${to}: ${String(error)}`,
+      );
+      return false;
+    }
+  }
+
+  async sendPasswordResetEmail(
+    to: string,
+    firstName: string,
+    token: string,
+  ): Promise<boolean> {
+    const resetUrl = `${this.frontendUrl}/reset-password?token=${token}&email=${encodeURIComponent(to)}`;
+    const html = `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 8px;">
+        <h2 style="color: #ef4444; margin-top: 0;">Réinitialisation de mot de passe</h2>
+        <p>Bonjour ${firstName},</p>
+        <p>Nous avons reçu une demande de réinitialisation de mot de passe pour votre compte PatrimoineOS.</p>
+        <div style="text-align: center; margin: 32px 0;">
+          <a href="${resetUrl}" style="background-color: #ef4444; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">
+            Réinitialiser mon mot de passe
+          </a>
+        </div>
+        <p style="color: #6b7280; font-size: 14px;">Ou copiez ce lien dans votre navigateur :<br /><a href="${resetUrl}">${resetUrl}</a></p>
+        <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 24px 0;" />
+        <p style="color: #9ca3af; font-size: 12px;">Ce lien expirera dans 1 heure. Si vous n'êtes pas à l'origine de cette demande, vous pouvez ignorer cet e-mail en toute sécurité.</p>
+      </div>
+    `;
+
+    try {
+      await this.transporter.sendMail({
+        from: this.from,
+        to,
+        subject: 'Réinitialisation de votre mot de passe — PatrimoineOS',
+        html,
+      });
+      this.logger.log(`Password reset email sent to ${to}`);
+      return true;
+    } catch (error) {
+      this.logger.error(
+        `Failed to send password reset email to ${to}: ${String(error)}`,
+      );
+      return false;
+    }
+  }
+}

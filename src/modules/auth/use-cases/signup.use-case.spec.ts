@@ -36,9 +36,21 @@ describe('SignupUseCase', () => {
       hash: jest.fn<Promise<string>, [string]>().mockResolvedValue('hashed'),
     };
 
+    const tokenService = {
+      generateEmailVerificationToken: jest
+        .fn()
+        .mockResolvedValue('verification-token'),
+    };
+
+    const mailService = {
+      sendVerificationEmail: jest.fn().mockResolvedValue(true),
+    };
+
     useCase = new SignupUseCase(
       users as unknown as Repository<User>,
       passwordHasher as unknown as PasswordHasherService,
+      tokenService as unknown as any,
+      mailService as unknown as any,
     );
   });
 

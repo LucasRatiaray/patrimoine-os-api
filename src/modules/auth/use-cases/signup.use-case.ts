@@ -6,6 +6,9 @@ import { User } from '../../users/entities/user.entity';
 import { SignupDto } from '../dto/signup.dto';
 import { PasswordHasherService } from '../services/password-hasher.service';
 
+import { MailService } from '../../../core/mail/mail.service';
+import { TokenService } from '../services/token.service';
+
 export type SignupError = { code: 'EMAIL_ALREADY_USED' };
 
 /** Code PostgreSQL d'une violation de contrainte unique. */
@@ -26,6 +29,8 @@ export class SignupUseCase {
     @InjectRepository(User)
     private readonly users: Repository<User>,
     private readonly passwordHasher: PasswordHasherService,
+    private readonly tokenService: TokenService,
+    private readonly mailService: MailService,
   ) {}
 
   async execute(dto: SignupDto): Promise<Result<User, SignupError>> {
@@ -42,6 +47,21 @@ export class SignupUseCase {
 
     try {
       const created = await this.users.save(user);
+
+      try {
+        const token = await this.tokenService.generateEmailVerificationToken(
+          created.id,
+          created.email,
+        );
+        await this.mailService.sendVerificationEmail(
+          created.email,
+          created.firstName,
+          token,
+        );
+      } catch {
+        // Non-blocking: registration succeeds even if email dispatch fails
+      }
+
       return ok(created);
     } catch (error) {
       if (isUniqueViolation(error)) {

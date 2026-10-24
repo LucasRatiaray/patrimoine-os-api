@@ -22,6 +22,14 @@ const envSchema = z.object({
   }),
 
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().max(90),
+
+  // Mail / SMTP
+  SMTP_HOST: z.string().default('localhost'),
+  SMTP_PORT: z.coerce.number().int().positive().max(65535).default(1026),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASSWORD: z.string().optional(),
+  MAIL_FROM: z.string().default('PatrimoineOS <no-reply@patrimoine-os.fr>'),
+  FRONTEND_URL: z.string().url().default('http://localhost:5173'),
 });
 
 export type Env = z.infer<typeof envSchema>;

@@ -6,6 +6,7 @@ import { validateEnv } from './core/config/env.config';
 import { DatabaseModule } from './core/database/database.module';
 import { HealthModule } from './core/health/health.module';
 import { LoggerModule } from './core/logger/logger.module';
+import { MailModule } from './core/mail/mail.module';
 import { AuthModule } from './modules/auth/auth.module';
 
 @Module({
@@ -22,6 +23,7 @@ import { AuthModule } from './modules/auth/auth.module';
     }),
     DatabaseModule,
     HealthModule,
+    MailModule,
     AuthModule,
   ],
   controllers: [],

@@ -51,4 +51,52 @@ export class TokenService {
 
     return { accessToken, refreshToken };
   }
+
+  async generateEmailVerificationToken(
+    userId: string,
+    email: string,
+  ): Promise<string> {
+    return this.jwt.signAsync(
+      { sub: userId, email, purpose: 'verify_email' },
+      { expiresIn: '24h' },
+    );
+  }
+
+  async verifyEmailVerificationToken(
+    token: string,
+  ): Promise<{ sub: string; email: string }> {
+    const payload = await this.jwt.verifyAsync<{
+      sub: string;
+      email: string;
+      purpose: string;
+    }>(token);
+    if (payload.purpose !== 'verify_email') {
+      throw new Error('Invalid token purpose');
+    }
+    return payload;
+  }
+
+  async generatePasswordResetToken(
+    userId: string,
+    email: string,
+  ): Promise<string> {
+    return this.jwt.signAsync(
+      { sub: userId, email, purpose: 'reset_password' },
+      { expiresIn: '1h' },
+    );
+  }
+
+  async verifyPasswordResetToken(
+    token: string,
+  ): Promise<{ sub: string; email: string }> {
+    const payload = await this.jwt.verifyAsync<{
+      sub: string;
+      email: string;
+      purpose: string;
+    }>(token);
+    if (payload.purpose !== 'reset_password') {
+      throw new Error('Invalid token purpose');
+    }
+    return payload;
+  }
 }
