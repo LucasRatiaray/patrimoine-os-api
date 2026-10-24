@@ -16,6 +16,17 @@ import { TokenService } from './services/token.service';
 import { RefreshUseCase } from './use-cases/refresh.use-case';
 import { LogoutUseCase } from './use-cases/logout.use-case';
 
+import { VerifyEmailUseCase } from './use-cases/verify-email.use-case';
+import { ForgotPasswordUseCase } from './use-cases/forgot-password.use-case';
+import { ResetPasswordUseCase } from './use-cases/reset-password.use-case';
+import { ResendVerificationUseCase } from './use-cases/resend-verification.use-case';
+import { TwoFactorService } from './services/two-factor.service';
+import {
+  SetupTwoFactorUseCase,
+  EnableTwoFactorUseCase,
+  DisableTwoFactorUseCase,
+} from './use-cases/two-factor.use-cases';
+
 @Module({
   imports: [
     UsersModule,
@@ -38,6 +49,14 @@ import { LogoutUseCase } from './use-cases/logout.use-case';
     GetMeUseCase,
     RefreshUseCase,
     LogoutUseCase,
+    VerifyEmailUseCase,
+    ForgotPasswordUseCase,
+    ResetPasswordUseCase,
+    ResendVerificationUseCase,
+    TwoFactorService,
+    SetupTwoFactorUseCase,
+    EnableTwoFactorUseCase,
+    DisableTwoFactorUseCase,
     PasswordHasherService,
     TokenService,
     { provide: APP_GUARD, useClass: AccessTokenGuard },

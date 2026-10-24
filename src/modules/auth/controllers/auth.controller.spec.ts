@@ -19,6 +19,15 @@ import { RefreshUseCase } from '../use-cases/refresh.use-case';
 import { SignupUseCase } from '../use-cases/signup.use-case';
 import { AuthController } from './auth.controller';
 import { LogoutUseCase } from '../use-cases/logout.use-case';
+import { VerifyEmailUseCase } from '../use-cases/verify-email.use-case';
+import { ForgotPasswordUseCase } from '../use-cases/forgot-password.use-case';
+import { ResetPasswordUseCase } from '../use-cases/reset-password.use-case';
+import { ResendVerificationUseCase } from '../use-cases/resend-verification.use-case';
+import {
+  SetupTwoFactorUseCase,
+  EnableTwoFactorUseCase,
+  DisableTwoFactorUseCase,
+} from '../use-cases/two-factor.use-cases';
 
 describe('AuthController', () => {
   let controller: AuthController;
@@ -78,6 +87,25 @@ describe('AuthController', () => {
         { provide: LogoutUseCase, useValue: logoutUseCase },
         { provide: GetMeUseCase, useValue: getMeUseCase },
         { provide: RefreshUseCase, useValue: refreshUseCase },
+        { provide: VerifyEmailUseCase, useValue: { execute: jest.fn() } },
+        { provide: ForgotPasswordUseCase, useValue: { execute: jest.fn() } },
+        { provide: ResetPasswordUseCase, useValue: { execute: jest.fn() } },
+        {
+          provide: ResendVerificationUseCase,
+          useValue: { execute: jest.fn() },
+        },
+        {
+          provide: SetupTwoFactorUseCase,
+          useValue: { execute: jest.fn() },
+        },
+        {
+          provide: EnableTwoFactorUseCase,
+          useValue: { execute: jest.fn() },
+        },
+        {
+          provide: DisableTwoFactorUseCase,
+          useValue: { execute: jest.fn() },
+        },
         {
           provide: ConfigService,
           useValue: {
@@ -215,6 +243,30 @@ describe('AuthController', () => {
 
   it('traduit un compte inactif en 403', async () => {
     loginUseCase.execute.mockResolvedValue(err({ code: 'ACCOUNT_NOT_ACTIVE' }));
+
+    await expect(
+      controller.login(
+        loginDto,
+        makeRequest(),
+        response as unknown as Response,
+      ),
+    ).rejects.toThrow(ForbiddenException);
+  });
+
+  it('traduit un email non vérifié en 403', async () => {
+    loginUseCase.execute.mockResolvedValue(err({ code: 'EMAIL_NOT_VERIFIED' }));
+
+    await expect(
+      controller.login(
+        loginDto,
+        makeRequest(),
+        response as unknown as Response,
+      ),
+    ).rejects.toThrow(ForbiddenException);
+  });
+
+  it('traduit un mot de passe expiré en 403', async () => {
+    loginUseCase.execute.mockResolvedValue(err({ code: 'PASSWORD_EXPIRED' }));
 
     await expect(
       controller.login(

@@ -20,6 +20,9 @@ export class UserResponseDto {
   @ApiProperty({ nullable: true, type: String })
   emailVerifiedAt!: Date | null;
 
+  @ApiProperty({ type: Boolean })
+  twoFactorEnabled!: boolean;
+
   static fromEntity(user: User): UserResponseDto {
     return {
       id: user.id,
@@ -28,6 +31,7 @@ export class UserResponseDto {
       lastName: user.lastName,
       role: user.role,
       emailVerifiedAt: user.emailVerifiedAt,
+      twoFactorEnabled: user.twoFactorEnabled ?? false,
     };
   }
 }

@@ -21,9 +21,15 @@ export class HttpExceptionFilter implements ExceptionFilter {
         ? errorResponse
         : (errorResponse as { message: string | string[] }).message;
 
+    const code =
+      typeof errorResponse === 'object' && errorResponse !== null
+        ? (errorResponse as { code?: string }).code
+        : undefined;
+
     response.status(statusCode).json({
       success: false,
       statusCode,
+      code,
       message,
       path: request.url,
       timestamp: new Date().toISOString(),

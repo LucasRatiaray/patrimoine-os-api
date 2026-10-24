@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   ConflictException,
   Controller,
@@ -44,6 +45,25 @@ import { LoginUseCase } from '../use-cases/login.use-case';
 import { RefreshUseCase } from '../use-cases/refresh.use-case';
 import { SignupUseCase } from '../use-cases/signup.use-case';
 import { LogoutUseCase } from '../use-cases/logout.use-case';
+import {
+  VerifyEmailDto,
+  ResendVerificationDto,
+  ForgotPasswordDto,
+  ResetPasswordDto,
+} from '../dto/email-actions.dto';
+import {
+  VerifyTwoFactorDto,
+  TwoFactorSetupResponseDto,
+} from '../dto/two-factor.dto';
+import { VerifyEmailUseCase } from '../use-cases/verify-email.use-case';
+import { ForgotPasswordUseCase } from '../use-cases/forgot-password.use-case';
+import { ResetPasswordUseCase } from '../use-cases/reset-password.use-case';
+import { ResendVerificationUseCase } from '../use-cases/resend-verification.use-case';
+import {
+  SetupTwoFactorUseCase,
+  EnableTwoFactorUseCase,
+  DisableTwoFactorUseCase,
+} from '../use-cases/two-factor.use-cases';
 
 const ONE_MINUTE = 60_000;
 const ONE_HOUR = 60 * ONE_MINUTE;
@@ -58,6 +78,13 @@ export class AuthController {
     private readonly refreshUseCase: RefreshUseCase,
     private readonly logoutUseCase: LogoutUseCase,
     private readonly getMeUseCase: GetMeUseCase,
+    private readonly verifyEmailUseCase: VerifyEmailUseCase,
+    private readonly forgotPasswordUseCase: ForgotPasswordUseCase,
+    private readonly resetPasswordUseCase: ResetPasswordUseCase,
+    private readonly resendVerificationUseCase: ResendVerificationUseCase,
+    private readonly setupTwoFactorUseCase: SetupTwoFactorUseCase,
+    private readonly enableTwoFactorUseCase: EnableTwoFactorUseCase,
+    private readonly disableTwoFactorUseCase: DisableTwoFactorUseCase,
     private readonly config: ConfigService<Env, true>,
   ) {}
 
@@ -133,6 +160,26 @@ export class AuthController {
         );
       case 'ACCOUNT_NOT_ACTIVE':
         throw new ForbiddenException("Ce compte n'est pas actif.");
+      case 'EMAIL_NOT_VERIFIED':
+        throw new ForbiddenException(
+          'Veuillez confirmer votre adresse e-mail avant de vous connecter.',
+        );
+      case 'PASSWORD_EXPIRED':
+        throw new ForbiddenException(
+          'Votre mot de passe a expiré (plus de 60 jours - règle de sécurité CNIL). Veuillez le réinitialiser.',
+        );
+      case 'TWO_FACTOR_REQUIRED':
+        throw new HttpException(
+          {
+            code: 'TWO_FACTOR_REQUIRED',
+            message: 'Code d’authentification à deux facteurs (TOTP) requis.',
+          },
+          HttpStatus.UNAUTHORIZED,
+        );
+      case 'INVALID_TWO_FACTOR_CODE':
+        throw new UnauthorizedException(
+          'Code d’authentification à deux facteurs invalide ou expiré.',
+        );
       default: {
         const exhaustive: never = error;
         throw new Error(`Cas de login non traité : ${String(exhaustive)}`);
@@ -227,5 +274,126 @@ export class AuthController {
     }
 
     return UserResponseDto.fromEntity(result.value);
+  }
+
+  @Public()
+  @Post('verify-email')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Valider une adresse e-mail via son token' })
+  @ApiResponse({ status: 200, type: UserResponseDto })
+  @ApiResponse({ status: 400, description: 'Token invalide ou expiré' })
+  async verifyEmail(@Body() dto: VerifyEmailDto): Promise<UserResponseDto> {
+    const result = await this.verifyEmailUseCase.execute(dto.token);
+    if (!result.ok) {
+      throw new BadRequestException(
+        'Le lien de vérification est invalide ou a expiré.',
+      );
+    }
+    return UserResponseDto.fromEntity(result.value);
+  }
+
+  @Public()
+  @Post('resend-verification')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { ttl: ONE_MINUTE, limit: 3 } })
+  @ApiOperation({ summary: 'Renvoyer un e-mail de confirmation' })
+  async resendVerification(
+    @Body() dto: ResendVerificationDto,
+  ): Promise<{ message: string }> {
+    await this.resendVerificationUseCase.execute(dto.email);
+    return {
+      message: 'Si un compte non vérifié existe, un e-mail a été envoyé.',
+    };
+  }
+
+  @Public()
+  @Post('forgot-password')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { ttl: ONE_MINUTE, limit: 3 } })
+  @ApiOperation({
+    summary: 'Demander un e-mail de réinitialisation de mot de passe',
+  })
+  async forgotPassword(
+    @Body() dto: ForgotPasswordDto,
+  ): Promise<{ message: string }> {
+    await this.forgotPasswordUseCase.execute(dto.email);
+    return {
+      message:
+        'Si le compte existe, un e-mail de réinitialisation a été envoyé.',
+    };
+  }
+
+  @Public()
+  @Post('reset-password')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { ttl: ONE_MINUTE, limit: 5 } })
+  @ApiOperation({ summary: 'Réinitialiser le mot de passe avec un token' })
+  @ApiResponse({ status: 200, description: 'Mot de passe réinitialisé' })
+  @ApiResponse({ status: 400, description: 'Token invalide ou expiré' })
+  async resetPassword(
+    @Body() dto: ResetPasswordDto,
+  ): Promise<{ message: string }> {
+    const result = await this.resetPasswordUseCase.execute(
+      dto.token,
+      dto.password,
+    );
+    if (!result.ok) {
+      throw new BadRequestException(
+        'Le lien de réinitialisation est invalide ou a expiré.',
+      );
+    }
+    return { message: 'Votre mot de passe a été mis à jour avec succès.' };
+  }
+
+  @Get('2fa/setup')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Générer une clé secrète et un QR Code TOTP' })
+  @ApiResponse({ status: 200, type: TwoFactorSetupResponseDto })
+  async setupTwoFactor(
+    @CurrentUser() current: AuthenticatedUser,
+  ): Promise<TwoFactorSetupResponseDto> {
+    const result = await this.setupTwoFactorUseCase.execute(current.id);
+    if (!result.ok) {
+      throw new UnauthorizedException('Utilisateur introuvable.');
+    }
+    return result.value;
+  }
+
+  @Post('2fa/enable')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Valider et activer la double authentification' })
+  @ApiResponse({ status: 200, description: '2FA activée' })
+  async enableTwoFactor(
+    @CurrentUser() current: AuthenticatedUser,
+    @Body() dto: VerifyTwoFactorDto,
+  ): Promise<{ message: string }> {
+    const result = await this.enableTwoFactorUseCase.execute(
+      current.id,
+      dto.code,
+    );
+    if (!result.ok) {
+      throw new BadRequestException(
+        'Code d’authentification invalide. Veuillez réessayer.',
+      );
+    }
+    return { message: 'La double authentification a été activée avec succès.' };
+  }
+
+  @Post('2fa/disable')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Désactiver la double authentification' })
+  @ApiResponse({ status: 200, description: '2FA désactivée' })
+  async disableTwoFactor(
+    @CurrentUser() current: AuthenticatedUser,
+    @Body() dto: VerifyTwoFactorDto,
+  ): Promise<{ message: string }> {
+    const result = await this.disableTwoFactorUseCase.execute(
+      current.id,
+      dto.code,
+    );
+    if (!result.ok) {
+      throw new BadRequestException('Code d’authentification invalide.');
+    }
+    return { message: 'La double authentification a été désactivée.' };
   }
 }

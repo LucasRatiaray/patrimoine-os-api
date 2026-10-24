@@ -61,6 +61,18 @@ export class User {
   @Column({ name: 'email_verified_at', type: 'timestamptz', nullable: true })
   emailVerifiedAt!: Date | null;
 
+  @Column({ name: 'two_factor_enabled', type: 'boolean', default: false })
+  twoFactorEnabled!: boolean;
+
+  @Column({
+    name: 'two_factor_secret',
+    type: 'varchar',
+    length: 255,
+    nullable: true,
+    select: false,
+  })
+  twoFactorSecret!: string | null;
+
   @Column({ name: 'failed_login_count', type: 'int', default: 0 })
   failedLoginCount!: number;
 

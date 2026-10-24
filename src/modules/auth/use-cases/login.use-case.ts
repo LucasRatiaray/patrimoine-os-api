@@ -6,11 +6,16 @@ import { User } from '../../users/entities/user.entity';
 import { LoginDto } from '../dto/login.dto';
 import { PasswordHasherService } from '../services/password-hasher.service';
 import { TokenService, type TokenPair } from '../services/token.service';
+import { TwoFactorService } from '../services/two-factor.service';
 
 export type LoginError =
   | { code: 'INVALID_CREDENTIALS' }
   | { code: 'ACCOUNT_LOCKED'; until: Date }
-  | { code: 'ACCOUNT_NOT_ACTIVE' };
+  | { code: 'ACCOUNT_NOT_ACTIVE' }
+  | { code: 'EMAIL_NOT_VERIFIED' }
+  | { code: 'PASSWORD_EXPIRED' }
+  | { code: 'TWO_FACTOR_REQUIRED' }
+  | { code: 'INVALID_TWO_FACTOR_CODE' };
 
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCK_DURATION_MS = 15 * 60 * 1000;
@@ -26,6 +31,7 @@ export class LoginUseCase {
     private readonly users: Repository<User>,
     private readonly passwordHasher: PasswordHasherService,
     private readonly tokens: TokenService,
+    private readonly twoFactor: TwoFactorService,
   ) {}
 
   async execute(
@@ -37,6 +43,7 @@ export class LoginUseCase {
     const user = await this.users
       .createQueryBuilder('user')
       .addSelect('user.passwordHash')
+      .addSelect('user.twoFactorSecret')
       .where('user.email = :email', { email: dto.email })
       .getOne();
 
@@ -73,6 +80,27 @@ export class LoginUseCase {
 
     if (!user.isActive()) {
       return err({ code: 'ACCOUNT_NOT_ACTIVE' });
+    }
+
+    if (!user.isEmailVerified()) {
+      return err({ code: 'EMAIL_NOT_VERIFIED' });
+    }
+
+    if (user.mustChangePassword(now)) {
+      return err({ code: 'PASSWORD_EXPIRED' });
+    }
+
+    if (user.twoFactorEnabled) {
+      if (!dto.twoFactorCode) {
+        return err({ code: 'TWO_FACTOR_REQUIRED' });
+      }
+      const is2faValid = this.twoFactor.verify(
+        dto.twoFactorCode,
+        user.twoFactorSecret ?? '',
+      );
+      if (!is2faValid) {
+        return err({ code: 'INVALID_TWO_FACTOR_CODE' });
+      }
     }
 
     await this.users.update(user.id, {

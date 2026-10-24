@@ -37,6 +37,8 @@ function makeUser(overrides: Partial<User> = {}): User {
     passwordHash: 'hash-en-base',
     role: UserRole.Owner,
     status: UserStatus.Active,
+    emailVerifiedAt: new Date(),
+    lastPasswordChangeAt: new Date(),
     failedLoginCount: 0,
     lockedUntil: null,
     lastLoginAt: null,
@@ -96,10 +98,16 @@ describe('LoginUseCase', () => {
         }),
     };
 
+    const twoFactorService = {
+      generate: jest.fn(),
+      verify: jest.fn().mockReturnValue(true),
+    };
+
     useCase = new LoginUseCase(
       users as unknown as Repository<User>,
       passwordHasher as unknown as PasswordHasherService,
       tokens as unknown as TokenService,
+      twoFactorService,
     );
   });
 
@@ -242,5 +250,68 @@ describe('LoginUseCase', () => {
       dto.password,
     );
     expect(users.update).not.toHaveBeenCalled();
+  });
+
+  it('refuse la connexion si l’adresse email n’a pas été confirmée', async () => {
+    givenUser(makeUser({ emailVerifiedAt: null }));
+    passwordHasher.verify.mockResolvedValue(true);
+
+    const result = await useCase.execute(dto, null);
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe('EMAIL_NOT_VERIFIED');
+    }
+    expect(tokens.issuePair).not.toHaveBeenCalled();
+  });
+
+  it('refuse la connexion si le mot de passe a plus de 60 jours (politique CNIL)', async () => {
+    const sixtyOneDaysAgo = new Date(Date.now() - 61 * 24 * 60 * 60 * 1000);
+    givenUser(makeUser({ lastPasswordChangeAt: sixtyOneDaysAgo }));
+    passwordHasher.verify.mockResolvedValue(true);
+
+    const result = await useCase.execute(dto, null);
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe('PASSWORD_EXPIRED');
+    }
+    expect(tokens.issuePair).not.toHaveBeenCalled();
+  });
+
+  it('exige un code 2FA si la double authentification est activée', async () => {
+    givenUser(
+      makeUser({
+        twoFactorEnabled: true,
+        twoFactorSecret: 'secret-base32',
+      }),
+    );
+    passwordHasher.verify.mockResolvedValue(true);
+
+    const result = await useCase.execute(dto, null);
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe('TWO_FACTOR_REQUIRED');
+    }
+    expect(tokens.issuePair).not.toHaveBeenCalled();
+  });
+
+  it('accepte la connexion si le code 2FA fourni est valide', async () => {
+    givenUser(
+      makeUser({
+        twoFactorEnabled: true,
+        twoFactorSecret: 'secret-base32',
+      }),
+    );
+    passwordHasher.verify.mockResolvedValue(true);
+
+    const result = await useCase.execute(
+      { ...dto, twoFactorCode: '123456' },
+      null,
+    );
+
+    expect(result.ok).toBe(true);
+    expect(tokens.issuePair).toHaveBeenCalled();
   });
 });
