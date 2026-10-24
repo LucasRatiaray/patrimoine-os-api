@@ -30,6 +30,8 @@ import {
 } from '../use-cases/two-factor.use-cases';
 import { ExportUserDataUseCase } from '../use-cases/export-user-data.use-case';
 import { DeleteAccountUseCase } from '../use-cases/delete-account.use-case';
+import { RequestMagicLinkUseCase } from '../use-cases/request-magic-link.use-case';
+import { VerifyMagicLinkUseCase } from '../use-cases/verify-magic-link.use-case';
 
 describe('AuthController', () => {
   let controller: AuthController;
@@ -40,6 +42,8 @@ describe('AuthController', () => {
   let logoutUseCase: { execute: jest.Mock };
   let exportUserDataUseCase: { execute: jest.Mock };
   let deleteAccountUseCase: { execute: jest.Mock };
+  let requestMagicLinkUseCase: { execute: jest.Mock };
+  let verifyMagicLinkUseCase: { execute: jest.Mock };
   let response: { cookie: jest.Mock; clearCookie: jest.Mock };
 
   /** Requête minimale : le controller ne lit que deux en-têtes. */
@@ -83,6 +87,10 @@ describe('AuthController', () => {
     logoutUseCase = { execute: jest.fn() };
     exportUserDataUseCase = { execute: jest.fn() };
     deleteAccountUseCase = { execute: jest.fn() };
+    requestMagicLinkUseCase = {
+      execute: jest.fn().mockResolvedValue(ok(undefined)),
+    };
+    verifyMagicLinkUseCase = { execute: jest.fn() };
     response = { cookie: jest.fn(), clearCookie: jest.fn() };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -119,6 +127,14 @@ describe('AuthController', () => {
         {
           provide: DeleteAccountUseCase,
           useValue: deleteAccountUseCase,
+        },
+        {
+          provide: RequestMagicLinkUseCase,
+          useValue: requestMagicLinkUseCase,
+        },
+        {
+          provide: VerifyMagicLinkUseCase,
+          useValue: verifyMagicLinkUseCase,
         },
         {
           provide: ConfigService,
@@ -429,5 +445,41 @@ describe('AuthController', () => {
       'Password!123',
     );
     expect(response.clearCookie).toHaveBeenCalled();
+  });
+
+  it('demande un lien magique de connexion', async () => {
+    const result = await controller.requestMagicLink({
+      email: 'ada@example.com',
+    });
+    expect(result.message).toContain('lien de connexion magique');
+    expect(requestMagicLinkUseCase.execute).toHaveBeenCalledWith(
+      'ada@example.com',
+    );
+  });
+
+  it('vérifie un lien magique et connecte l’utilisateur', async () => {
+    verifyMagicLinkUseCase.execute.mockResolvedValue(
+      ok({
+        user: {
+          id: 'user-1',
+          email: 'ada@example.com',
+          firstName: 'Ada',
+          lastName: 'Lovelace',
+          role: UserRole.Owner,
+          emailVerifiedAt: new Date(),
+          twoFactorEnabled: false,
+        },
+        tokens: { accessToken: 'acc-token', refreshToken: 'ref-token' },
+      }),
+    );
+
+    const result = await controller.verifyMagicLink(
+      { token: 'valid-magic-token' },
+      makeRequest(),
+      response as unknown as Response,
+    );
+
+    expect(result.accessToken).toBe('acc-token');
+    expect(result.user?.email).toBe('ada@example.com');
   });
 });

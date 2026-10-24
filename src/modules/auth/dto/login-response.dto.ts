@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { UserResponseDto } from './user-response.dto';
 
 export class LoginResponseDto {
   @ApiProperty({
@@ -12,4 +13,10 @@ export class LoginResponseDto {
       'Renvoyé uniquement aux clients mobiles (en-tête X-Client-Type: mobile). Sur le web il est posé dans un cookie httpOnly.',
   })
   refreshToken?: string;
+
+  @ApiPropertyOptional({
+    description: 'Profil utilisateur connecté',
+    type: () => UserResponseDto,
+  })
+  user?: UserResponseDto;
 }

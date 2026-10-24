@@ -104,4 +104,43 @@ export class MailService {
       return false;
     }
   }
+
+  async sendMagicLinkEmail(
+    to: string,
+    firstName: string,
+    token: string,
+  ): Promise<boolean> {
+    const magicUrl = `${this.frontendUrl}/magic-link?token=${token}&email=${encodeURIComponent(to)}`;
+    const html = `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 8px;">
+        <h2 style="color: #6366f1; margin-top: 0;">Connexion instantanée par Lien Magique</h2>
+        <p>Bonjour ${firstName},</p>
+        <p>Vous avez demandé à vous connecter à <strong>PatrimoineOS</strong> sans saisir votre mot de passe.</p>
+        <div style="text-align: center; margin: 32px 0;">
+          <a href="${magicUrl}" style="background-color: #6366f1; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">
+            ✨ Me connecter à PatrimoineOS
+          </a>
+        </div>
+        <p style="color: #6b7280; font-size: 14px;">Ou copiez ce lien dans votre navigateur :<br /><a href="${magicUrl}">${magicUrl}</a></p>
+        <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 24px 0;" />
+        <p style="color: #9ca3af; font-size: 12px;">Ce lien magique est valide pendant 15 minutes et ne peut être utilisé qu'une seule fois. Si vous n'êtes pas à l'origine de cette demande, vous pouvez ignorer cet e-mail.</p>
+      </div>
+    `;
+
+    try {
+      await this.transporter.sendMail({
+        from: this.from,
+        to,
+        subject: '✨ Votre lien magique de connexion — PatrimoineOS',
+        html,
+      });
+      this.logger.log(`Magic link email sent to ${to}`);
+      return true;
+    } catch (error) {
+      this.logger.error(
+        `Failed to send magic link email to ${to}: ${String(error)}`,
+      );
+      return false;
+    }
+  }
 }

@@ -70,6 +70,9 @@ import {
   type UserDataExport,
 } from '../use-cases/export-user-data.use-case';
 import { DeleteAccountUseCase } from '../use-cases/delete-account.use-case';
+import { RequestMagicLinkDto, VerifyMagicLinkDto } from '../dto/magic-link.dto';
+import { RequestMagicLinkUseCase } from '../use-cases/request-magic-link.use-case';
+import { VerifyMagicLinkUseCase } from '../use-cases/verify-magic-link.use-case';
 
 const ONE_MINUTE = 60_000;
 const ONE_HOUR = 60 * ONE_MINUTE;
@@ -93,6 +96,8 @@ export class AuthController {
     private readonly disableTwoFactorUseCase: DisableTwoFactorUseCase,
     private readonly exportUserDataUseCase: ExportUserDataUseCase,
     private readonly deleteAccountUseCase: DeleteAccountUseCase,
+    private readonly requestMagicLinkUseCase: RequestMagicLinkUseCase,
+    private readonly verifyMagicLinkUseCase: VerifyMagicLinkUseCase,
     private readonly config: ConfigService<Env, true>,
   ) {}
 
@@ -456,5 +461,81 @@ export class AuthController {
       message:
         'Votre compte et toutes vos données personnelles associées ont été définitivement supprimés conformément à l’Article 17 du RGPD.',
     };
+  }
+
+  @Public()
+  @Post('magic-link/request')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { ttl: ONE_MINUTE, limit: 3 } })
+  @ApiOperation({ summary: 'Demander un lien magique de connexion par e-mail' })
+  @ApiResponse({
+    status: 200,
+    description: 'Lien magique envoyé si le compte existe',
+  })
+  async requestMagicLink(
+    @Body() dto: RequestMagicLinkDto,
+  ): Promise<{ message: string }> {
+    await this.requestMagicLinkUseCase.execute(dto.email);
+    return {
+      message:
+        'Si un compte actif existe pour cet e-mail, un lien de connexion magique vient de vous être envoyé.',
+    };
+  }
+
+  @Public()
+  @Post('magic-link/verify')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { ttl: ONE_MINUTE, limit: 10 } })
+  @ApiOperation({
+    summary: 'Valider un lien magique et connecter l’utilisateur',
+  })
+  @ApiResponse({ status: 200, description: 'Connexion réussie' })
+  @ApiResponse({ status: 400, description: 'Token invalide ou expiré' })
+  @ApiResponse({ status: 401, description: 'Code 2FA requis ou invalide' })
+  async verifyMagicLink(
+    @Body() dto: VerifyMagicLinkDto,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<LoginResponseDto> {
+    const result = await this.verifyMagicLinkUseCase.execute(
+      dto.token,
+      dto.twoFactorCode,
+      readUserAgent(request),
+    );
+
+    if (result.ok) {
+      this.sendTokenPair(result.value.tokens, request, response);
+      return {
+        accessToken: result.value.tokens.accessToken,
+        user: UserResponseDto.fromEntity(result.value.user),
+      };
+    }
+
+    const { error } = result;
+    switch (error.code) {
+      case 'INVALID_OR_EXPIRED_TOKEN':
+      case 'USER_NOT_FOUND':
+        throw new BadRequestException(
+          'Le lien magique est invalide ou a expiré. Veuillez en demander un nouveau.',
+        );
+      case 'ACCOUNT_NOT_ACTIVE':
+        throw new ForbiddenException("Ce compte n'est pas actif.");
+      case 'TWO_FACTOR_REQUIRED':
+        throw new HttpException(
+          {
+            code: 'TWO_FACTOR_REQUIRED',
+            message: 'Code d’authentification à deux facteurs (TOTP) requis.',
+          },
+          HttpStatus.UNAUTHORIZED,
+        );
+      case 'INVALID_TWO_FACTOR_CODE':
+        throw new UnauthorizedException(
+          'Code d’authentification à deux facteurs invalide ou expiré.',
+        );
+      default: {
+        const exhaustive: never = error;
+        throw new Error(`Cas de magic-link non traité : ${String(exhaustive)}`);
+      }
+    }
   }
 }

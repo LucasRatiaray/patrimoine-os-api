@@ -1,0 +1,77 @@
+import { Injectable } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { User } from '../../users/entities/user.entity';
+import { TokenService, type TokenPair } from '../services/token.service';
+import { TwoFactorService } from '../services/two-factor.service';
+import { ok, err, type Result } from '../../../shared/result';
+
+export type VerifyMagicLinkError =
+  | { code: 'INVALID_OR_EXPIRED_TOKEN' }
+  | { code: 'USER_NOT_FOUND' }
+  | { code: 'ACCOUNT_NOT_ACTIVE' }
+  | { code: 'TWO_FACTOR_REQUIRED' }
+  | { code: 'INVALID_TWO_FACTOR_CODE' };
+
+@Injectable()
+export class VerifyMagicLinkUseCase {
+  constructor(
+    @InjectRepository(User)
+    private readonly users: Repository<User>,
+    private readonly tokenService: TokenService,
+    private readonly twoFactorService: TwoFactorService,
+  ) {}
+
+  async execute(
+    token: string,
+    twoFactorCode?: string,
+    userAgent?: string | null,
+  ): Promise<Result<{ user: User; tokens: TokenPair }, VerifyMagicLinkError>> {
+    let payload: { sub: string; email: string };
+    try {
+      payload = await this.tokenService.verifyMagicLinkToken(token);
+    } catch {
+      return err({ code: 'INVALID_OR_EXPIRED_TOKEN' });
+    }
+
+    const user = await this.users
+      .createQueryBuilder('user')
+      .addSelect('user.twoFactorSecret')
+      .where('user.id = :id', { id: payload.sub })
+      .getOne();
+
+    if (!user) {
+      return err({ code: 'USER_NOT_FOUND' });
+    }
+
+    if (!user.isActive()) {
+      return err({ code: 'ACCOUNT_NOT_ACTIVE' });
+    }
+
+    // Si 2FA activé, vérifier le code TOTP
+    if (user.twoFactorEnabled) {
+      if (!twoFactorCode) {
+        return err({ code: 'TWO_FACTOR_REQUIRED' });
+      }
+      const is2faValid = this.twoFactorService.verify(
+        twoFactorCode,
+        user.twoFactorSecret ?? '',
+      );
+      if (!is2faValid) {
+        return err({ code: 'INVALID_TWO_FACTOR_CODE' });
+      }
+    }
+
+    // Réinitialiser les échecs et mettre à jour la date de connexion
+    await this.users.update(user.id, {
+      failedLoginCount: 0,
+      lockedUntil: null,
+      lastLoginAt: new Date(),
+      emailVerifiedAt: user.emailVerifiedAt ?? new Date(),
+    });
+
+    const tokens = await this.tokenService.issuePair(user, userAgent ?? null);
+
+    return ok({ user, tokens });
+  }
+}

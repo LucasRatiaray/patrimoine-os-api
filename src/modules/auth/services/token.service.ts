@@ -99,4 +99,25 @@ export class TokenService {
     }
     return payload;
   }
+
+  async generateMagicLinkToken(userId: string, email: string): Promise<string> {
+    return this.jwt.signAsync(
+      { sub: userId, email, purpose: 'magic_link' },
+      { expiresIn: '15m' },
+    );
+  }
+
+  async verifyMagicLinkToken(
+    token: string,
+  ): Promise<{ sub: string; email: string }> {
+    const payload = await this.jwt.verifyAsync<{
+      sub: string;
+      email: string;
+      purpose: string;
+    }>(token);
+    if (payload.purpose !== 'magic_link') {
+      throw new Error('Invalid token purpose');
+    }
+    return payload;
+  }
 }
