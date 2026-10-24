@@ -26,6 +26,8 @@ import {
   EnableTwoFactorUseCase,
   DisableTwoFactorUseCase,
 } from './use-cases/two-factor.use-cases';
+import { ExportUserDataUseCase } from './use-cases/export-user-data.use-case';
+import { DeleteAccountUseCase } from './use-cases/delete-account.use-case';
 
 @Module({
   imports: [
@@ -57,6 +59,8 @@ import {
     SetupTwoFactorUseCase,
     EnableTwoFactorUseCase,
     DisableTwoFactorUseCase,
+    ExportUserDataUseCase,
+    DeleteAccountUseCase,
     PasswordHasherService,
     TokenService,
     { provide: APP_GUARD, useClass: AccessTokenGuard },

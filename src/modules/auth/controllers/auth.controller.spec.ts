@@ -28,6 +28,8 @@ import {
   EnableTwoFactorUseCase,
   DisableTwoFactorUseCase,
 } from '../use-cases/two-factor.use-cases';
+import { ExportUserDataUseCase } from '../use-cases/export-user-data.use-case';
+import { DeleteAccountUseCase } from '../use-cases/delete-account.use-case';
 
 describe('AuthController', () => {
   let controller: AuthController;
@@ -36,6 +38,8 @@ describe('AuthController', () => {
   let getMeUseCase: { execute: jest.Mock };
   let refreshUseCase: { execute: jest.Mock };
   let logoutUseCase: { execute: jest.Mock };
+  let exportUserDataUseCase: { execute: jest.Mock };
+  let deleteAccountUseCase: { execute: jest.Mock };
   let response: { cookie: jest.Mock; clearCookie: jest.Mock };
 
   /** Requête minimale : le controller ne lit que deux en-têtes. */
@@ -77,6 +81,8 @@ describe('AuthController', () => {
     getMeUseCase = { execute: jest.fn() };
     refreshUseCase = { execute: jest.fn() };
     logoutUseCase = { execute: jest.fn() };
+    exportUserDataUseCase = { execute: jest.fn() };
+    deleteAccountUseCase = { execute: jest.fn() };
     response = { cookie: jest.fn(), clearCookie: jest.fn() };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -105,6 +111,14 @@ describe('AuthController', () => {
         {
           provide: DisableTwoFactorUseCase,
           useValue: { execute: jest.fn() },
+        },
+        {
+          provide: ExportUserDataUseCase,
+          useValue: exportUserDataUseCase,
+        },
+        {
+          provide: DeleteAccountUseCase,
+          useValue: deleteAccountUseCase,
         },
         {
           provide: ConfigService,
@@ -381,5 +395,39 @@ describe('AuthController', () => {
     ).resolves.toBeUndefined();
 
     expect(logoutUseCase.execute).not.toHaveBeenCalled();
+  });
+
+  it('exporte les données personnelles de l’utilisateur authentifié (Art. 20 RGPD)', async () => {
+    const mockExport = {
+      exportDate: '2026-10-24T12:00:00.000Z',
+      rgpdNotice: 'Notice RGPD',
+      user: { id: 'user-1', email: 'ada@example.com' },
+    };
+    exportUserDataUseCase.execute.mockResolvedValue(ok(mockExport));
+
+    const result = await controller.exportMyData({
+      id: 'user-1',
+      role: UserRole.Owner,
+    });
+
+    expect(result).toEqual(mockExport);
+    expect(exportUserDataUseCase.execute).toHaveBeenCalledWith('user-1');
+  });
+
+  it('supprime définitivement le compte et efface le cookie refresh (Art. 17 RGPD)', async () => {
+    deleteAccountUseCase.execute.mockResolvedValue(ok(undefined));
+
+    const result = await controller.deleteMyAccount(
+      { id: 'user-1', role: UserRole.Owner },
+      { password: 'Password!123' },
+      response as unknown as Response,
+    );
+
+    expect(result.message).toContain('définitivement supprimés');
+    expect(deleteAccountUseCase.execute).toHaveBeenCalledWith(
+      'user-1',
+      'Password!123',
+    );
+    expect(response.clearCookie).toHaveBeenCalled();
   });
 });

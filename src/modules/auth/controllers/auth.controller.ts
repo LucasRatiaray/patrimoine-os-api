@@ -64,6 +64,12 @@ import {
   EnableTwoFactorUseCase,
   DisableTwoFactorUseCase,
 } from '../use-cases/two-factor.use-cases';
+import { DeleteAccountDto } from '../dto/rgpd.dto';
+import {
+  ExportUserDataUseCase,
+  type UserDataExport,
+} from '../use-cases/export-user-data.use-case';
+import { DeleteAccountUseCase } from '../use-cases/delete-account.use-case';
 
 const ONE_MINUTE = 60_000;
 const ONE_HOUR = 60 * ONE_MINUTE;
@@ -85,6 +91,8 @@ export class AuthController {
     private readonly setupTwoFactorUseCase: SetupTwoFactorUseCase,
     private readonly enableTwoFactorUseCase: EnableTwoFactorUseCase,
     private readonly disableTwoFactorUseCase: DisableTwoFactorUseCase,
+    private readonly exportUserDataUseCase: ExportUserDataUseCase,
+    private readonly deleteAccountUseCase: DeleteAccountUseCase,
     private readonly config: ConfigService<Env, true>,
   ) {}
 
@@ -395,5 +403,58 @@ export class AuthController {
       throw new BadRequestException('Code d’authentification invalide.');
     }
     return { message: 'La double authentification a été désactivée.' };
+  }
+
+  @Get('me/export')
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Exporter toutes les données personnelles (Art. 20 RGPD)',
+  })
+  @ApiResponse({ status: 200, description: 'Données personnelles exportées' })
+  async exportMyData(
+    @CurrentUser() current: AuthenticatedUser,
+  ): Promise<UserDataExport> {
+    const result = await this.exportUserDataUseCase.execute(current.id);
+    if (!result.ok) {
+      throw new UnauthorizedException('Utilisateur introuvable.');
+    }
+    return result.value;
+  }
+
+  @Post('me/delete-account')
+  @ApiBearerAuth()
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Supprimer définitivement le compte et les données (Art. 17 RGPD)',
+  })
+  @ApiResponse({ status: 200, description: 'Compte supprimé définitivement' })
+  @ApiResponse({ status: 400, description: 'Mot de passe incorrect' })
+  async deleteMyAccount(
+    @CurrentUser() current: AuthenticatedUser,
+    @Body() dto: DeleteAccountDto,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<{ message: string }> {
+    const result = await this.deleteAccountUseCase.execute(
+      current.id,
+      dto.password,
+    );
+    if (!result.ok) {
+      if (result.error.code === 'INVALID_PASSWORD') {
+        throw new BadRequestException(
+          'Mot de passe incorrect. Impossible de supprimer le compte.',
+        );
+      }
+      throw new UnauthorizedException('Utilisateur introuvable.');
+    }
+
+    response.clearCookie(
+      REFRESH_COOKIE_NAME,
+      clearRefreshCookieOptions(this.isProduction()),
+    );
+
+    return {
+      message:
+        'Votre compte et toutes vos données personnelles associées ont été définitivement supprimés conformément à l’Article 17 du RGPD.',
+    };
   }
 }
