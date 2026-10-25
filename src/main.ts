@@ -4,7 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { Logger } from 'nestjs-pino';
 import cookieParser from 'cookie-parser';
 import { AppModule } from './app.module';
-import { HttpExceptionFilter } from './core/filters/http-exception.filter';
+import { AllExceptionsFilter } from './core/filters/all-exceptions.filter';
 import { setupSwagger } from './core/config/swagger.config';
 import type { Env } from './core/config/env.config';
 
@@ -27,7 +27,7 @@ async function bootstrap() {
       transform: true,
     }),
   );
-  app.useGlobalFilters(new HttpExceptionFilter());
+  app.useGlobalFilters(new AllExceptionsFilter());
   setupSwagger(app);
 
   await app.listen(
