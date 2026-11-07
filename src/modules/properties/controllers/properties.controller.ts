@@ -1,0 +1,128 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  NotFoundException,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Put,
+  Query,
+} from '@nestjs/common';
+import {
+  ApiBearerAuth,
+  ApiOperation,
+  ApiResponse,
+  ApiTags,
+} from '@nestjs/swagger';
+import { Roles } from '../../../shared/decorators/roles.decorator';
+import type { Result } from '../../../shared/result';
+import { CurrentUser } from '../../auth/decorators/current-user.decorator';
+import type { AuthenticatedUser } from '../../auth/types/authenticated-user';
+import { UserRole } from '../../users/entities/user.entity';
+import { CreatePropertyDto } from '../dto/create-property.dto';
+import { ListPropertiesQueryDto } from '../dto/list-properties-query.dto';
+import {
+  PaginatedPropertiesResponseDto,
+  PropertyResponseDto,
+} from '../dto/property-response.dto';
+import { UpdatePropertyDto } from '../dto/update-property.dto';
+import { CreatePropertyUseCase } from '../use-cases/create-property.use-case';
+import { DeletePropertyUseCase } from '../use-cases/delete-property.use-case';
+import {
+  GetPropertyUseCase,
+  type PropertyNotFound,
+} from '../use-cases/get-property.use-case';
+import { ListPropertiesUseCase } from '../use-cases/list-properties.use-case';
+import { UpdatePropertyUseCase } from '../use-cases/update-property.use-case';
+
+function unwrap<T>(result: Result<T, PropertyNotFound>): T {
+  if (!result.ok) {
+    throw new NotFoundException('Bien introuvable.');
+  }
+  return result.value;
+}
+
+@ApiTags('properties')
+@ApiBearerAuth()
+@ApiResponse({ status: 401, description: 'Non authentifié' })
+@ApiResponse({ status: 403, description: 'Réservé aux propriétaires' })
+@Roles(UserRole.Owner)
+@Controller('properties')
+export class PropertiesController {
+  constructor(
+    private readonly listProperties: ListPropertiesUseCase,
+    private readonly getProperty: GetPropertyUseCase,
+    private readonly createProperty: CreatePropertyUseCase,
+    private readonly updateProperty: UpdatePropertyUseCase,
+    private readonly deleteProperty: DeletePropertyUseCase,
+  ) {}
+
+  @Get()
+  @ApiOperation({ summary: 'Lister ses biens (recherche, filtre, tri, pages)' })
+  @ApiResponse({ status: 200, type: PaginatedPropertiesResponseDto })
+  async list(
+    @CurrentUser() current: AuthenticatedUser,
+    @Query() query: ListPropertiesQueryDto,
+  ): Promise<PaginatedPropertiesResponseDto> {
+    const page = await this.listProperties.execute(current.id, query);
+
+    return {
+      ...page,
+      properties: page.properties.map((p) => PropertyResponseDto.fromEntity(p)),
+    };
+  }
+
+  @Get(':id')
+  @ApiOperation({ summary: 'Détail d’un bien' })
+  @ApiResponse({ status: 200, type: PropertyResponseDto })
+  @ApiResponse({ status: 404, description: 'Bien introuvable' })
+  async findOne(
+    @CurrentUser() current: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<PropertyResponseDto> {
+    const property = unwrap(await this.getProperty.execute(current.id, id));
+    return PropertyResponseDto.fromEntity(property);
+  }
+
+  @Post()
+  @ApiOperation({ summary: 'Ajouter un bien' })
+  @ApiResponse({ status: 201, type: PropertyResponseDto })
+  async create(
+    @CurrentUser() current: AuthenticatedUser,
+    @Body() dto: CreatePropertyDto,
+  ): Promise<PropertyResponseDto> {
+    const property = await this.createProperty.execute(current.id, dto);
+    return PropertyResponseDto.fromEntity(property);
+  }
+
+  @Put(':id')
+  @ApiOperation({ summary: 'Modifier un bien (champs fournis uniquement)' })
+  @ApiResponse({ status: 200, type: PropertyResponseDto })
+  @ApiResponse({ status: 404, description: 'Bien introuvable' })
+  async update(
+    @CurrentUser() current: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdatePropertyDto,
+  ): Promise<PropertyResponseDto> {
+    const property = unwrap(
+      await this.updateProperty.execute(current.id, id, dto),
+    );
+    return PropertyResponseDto.fromEntity(property);
+  }
+
+  @Delete(':id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Supprimer un bien' })
+  @ApiResponse({ status: 204, description: 'Bien supprimé' })
+  @ApiResponse({ status: 404, description: 'Bien introuvable' })
+  async remove(
+    @CurrentUser() current: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<void> {
+    unwrap(await this.deleteProperty.execute(current.id, id));
+  }
+}
