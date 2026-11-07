@@ -11,9 +11,11 @@ import { MetricsModule } from './core/metrics/metrics.module';
 import { MetricsInterceptor } from './core/metrics/metrics.interceptor';
 import { AuthModule } from './modules/auth/auth.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
+import { IncidentsModule } from './modules/incidents/incidents.module';
 import { LeasesModule } from './modules/leases/leases.module';
 import { PropertiesModule } from './modules/properties/properties.module';
 import { RentsModule } from './modules/rents/rents.module';
+import { TenantPortalModule } from './modules/tenant-portal/tenant-portal.module';
 import { TenantsModule } from './modules/tenants/tenants.module';
 
 @Module({
@@ -38,6 +40,8 @@ import { TenantsModule } from './modules/tenants/tenants.module';
     LeasesModule,
     RentsModule,
     DashboardModule,
+    TenantPortalModule,
+    IncidentsModule,
   ],
   controllers: [],
   providers: [
