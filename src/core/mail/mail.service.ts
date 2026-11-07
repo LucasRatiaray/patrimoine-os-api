@@ -143,4 +143,64 @@ export class MailService {
       return false;
     }
   }
+
+  async sendRentReminderEmail(
+    to: string,
+    reminder: {
+      tenantFirstName: string;
+      propertyName: string;
+      period: string;
+      amount: number;
+      dueDate: string;
+      formalNotice: boolean;
+    },
+  ): Promise<boolean> {
+    const amount = new Intl.NumberFormat('fr-FR', {
+      style: 'currency',
+      currency: 'EUR',
+    }).format(reminder.amount);
+    const title = reminder.formalNotice
+      ? 'Mise en demeure de payer'
+      : 'Rappel de loyer impayé';
+    const html = `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 8px;">
+        <h2 style="color: ${reminder.formalNotice ? '#dc2626' : '#f59e0b'}; margin-top: 0;">${title}</h2>
+        <p>Bonjour ${escapeHtml(reminder.tenantFirstName)},</p>
+        <p>Sauf erreur de notre part, le loyer de <strong>${escapeHtml(reminder.period)}</strong> pour le logement <strong>${escapeHtml(reminder.propertyName)}</strong>, d'un montant de <strong>${amount}</strong>, était exigible le ${escapeHtml(reminder.dueDate)} et n'a pas été réglé.</p>
+        ${
+          reminder.formalNotice
+            ? '<p>Par la présente, nous vous mettons en demeure de régler cette somme sous huit jours. À défaut, nous nous réservons le droit d’engager les procédures prévues par le bail.</p>'
+            : '<p>Merci de procéder au règlement dans les meilleurs délais. Si vous avez déjà effectué le paiement, vous pouvez ignorer ce message.</p>'
+        }
+        <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 24px 0;" />
+        <p style="color: #9ca3af; font-size: 12px;">Message envoyé par votre bailleur via PatrimoineOS.</p>
+      </div>
+    `;
+
+    try {
+      await this.transporter.sendMail({
+        from: this.from,
+        to,
+        subject: `${title} — ${reminder.period}`,
+        html,
+      });
+      this.logger.log(`Rent reminder email sent to ${to}`);
+      return true;
+    } catch (error) {
+      this.logger.error(
+        `Failed to send rent reminder email to ${to}: ${String(error)}`,
+      );
+      return false;
+    }
+  }
+}
+
+/** Les données saisies par les utilisateurs ne doivent pas injecter de HTML. */
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
