@@ -9,6 +9,7 @@ import { LoggerModule } from './core/logger/logger.module';
 import { MailModule } from './core/mail/mail.module';
 import { MetricsModule } from './core/metrics/metrics.module';
 import { MetricsInterceptor } from './core/metrics/metrics.interceptor';
+import { StorageModule } from './core/storage/storage.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { IncidentsModule } from './modules/incidents/incidents.module';
@@ -34,6 +35,7 @@ import { TenantsModule } from './modules/tenants/tenants.module';
     HealthModule,
     MailModule,
     MetricsModule,
+    StorageModule,
     AuthModule,
     PropertiesModule,
     TenantsModule,

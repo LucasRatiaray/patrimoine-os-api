@@ -1,3 +1,6 @@
+# Uploaded files (local storage)
+/storage
+
 # compiled output
 /dist
 /node_modules

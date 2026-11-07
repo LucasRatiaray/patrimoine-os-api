@@ -1,9 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, In, Repository, type FindOptionsWhere } from 'typeorm';
+import { MailService } from '../../../core/mail/mail.service';
 import { err, ok, type Result } from '../../../shared/result';
 import type { AuthenticatedUser } from '../../auth/types/authenticated-user';
 import { Lease } from '../../leases/entities/lease.entity';
+import { Property } from '../../properties/entities/property.entity';
 import { TenantAccountResolver } from '../../tenant-portal/services/tenant-account.resolver';
 import { User, UserRole } from '../../users/entities/user.entity';
 import type {
@@ -20,7 +22,12 @@ export type UpdateIncidentError =
   | { code: 'INCIDENT_CLOSED' }
   | { code: 'TRANSITION_NOT_ALLOWED' };
 
-const WITH_DETAILS = { property: true, tenant: true, events: true } as const;
+const WITH_DETAILS = {
+  property: true,
+  tenant: true,
+  events: true,
+  attachments: true,
+} as const;
 
 const STATUS_LABELS: Record<IncidentStatus, string> = {
   [IncidentStatus.New]: 'nouveau',
@@ -107,9 +114,13 @@ export class CreateIncidentUseCase {
   constructor(
     private readonly dataSource: DataSource,
     private readonly accounts: TenantAccountResolver,
+    private readonly mail: MailService,
   ) {}
 
-  /** Le locataire signale un incident sur le logement de l'un de ses baux en cours. */
+  /**
+   * Le locataire signale un incident sur le logement de l'un de ses baux en
+   * cours. Le propriétaire est prévenu par e-mail.
+   */
   async execute(
     userId: string,
     dto: CreateIncidentDto,
@@ -120,39 +131,78 @@ export class CreateIncidentUseCase {
       return err({ code: 'LEASE_NOT_FOUND' });
     }
 
-    return this.dataSource.transaction(async (manager) => {
-      const lease = await manager.findOne(Lease, {
-        where: { id: dto.leaseId, tenantId: In(tenantIds) },
-      });
-      if (lease === null || !lease.isActive()) {
-        return err({ code: 'LEASE_NOT_FOUND' });
-      }
+    const created = await this.dataSource.transaction(
+      async (manager): Promise<Result<Incident, CreateIncidentError>> => {
+        const lease = await manager.findOne(Lease, {
+          where: { id: dto.leaseId, tenantId: In(tenantIds) },
+        });
+        if (lease === null || !lease.isActive()) {
+          return err({ code: 'LEASE_NOT_FOUND' });
+        }
 
-      const incident = await manager.save(
-        manager.create(Incident, {
-          ownerId: lease.ownerId,
-          leaseId: lease.id,
-          propertyId: lease.propertyId,
-          tenantId: lease.tenantId,
-          title: dto.title,
-          category: dto.category,
-          urgency: dto.urgency,
-          description: dto.description,
-          status: IncidentStatus.New,
-        }),
-      );
+        const incident = await manager.save(
+          manager.create(Incident, {
+            ownerId: lease.ownerId,
+            leaseId: lease.id,
+            propertyId: lease.propertyId,
+            tenantId: lease.tenantId,
+            title: dto.title,
+            category: dto.category,
+            urgency: dto.urgency,
+            description: dto.description,
+            status: IncidentStatus.New,
+          }),
+        );
 
-      await manager.save(
-        manager.create(IncidentEvent, {
-          incidentId: incident.id,
-          status: IncidentStatus.New,
-          comment: "Signalement initial de l'incident.",
-          authorName: `${account.user.firstName} ${account.user.lastName}`,
-          authorRole: UserRole.Tenant,
-        }),
-      );
+        await manager.save(
+          manager.create(IncidentEvent, {
+            incidentId: incident.id,
+            status: IncidentStatus.New,
+            comment: "Signalement initial de l'incident.",
+            authorName: `${account.user.firstName} ${account.user.lastName}`,
+            authorRole: UserRole.Tenant,
+          }),
+        );
 
-      return ok(incident.id);
+        return ok(incident);
+      },
+    );
+
+    if (!created.ok) {
+      return created;
+    }
+    await this.notifyOwner(
+      created.value,
+      `${account.user.firstName} ${account.user.lastName}`,
+    );
+    return ok(created.value.id);
+  }
+
+  /** Best-effort : un échec d'envoi n'annule pas le signalement. */
+  private async notifyOwner(
+    incident: Incident,
+    tenantName: string,
+  ): Promise<void> {
+    const [owner, property] = await Promise.all([
+      this.dataSource
+        .getRepository(User)
+        .findOne({ where: { id: incident.ownerId } }),
+      this.dataSource
+        .getRepository(Property)
+        .findOne({ where: { id: incident.propertyId }, withDeleted: true }),
+    ]);
+    if (owner === null) {
+      return;
+    }
+
+    await this.mail.sendNewIncidentEmail(owner.email, {
+      ownerFirstName: owner.firstName,
+      tenantName,
+      propertyName: property?.name ?? '',
+      title: incident.title,
+      category: incident.category,
+      urgency: incident.urgency,
+      description: incident.description,
     });
   }
 }

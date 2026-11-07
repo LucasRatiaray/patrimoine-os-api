@@ -30,6 +30,9 @@ const envSchema = z.object({
   SMTP_PASSWORD: z.string().optional(),
   MAIL_FROM: z.string().default('PatrimoineOS <no-reply@patrimoine-os.fr>'),
   FRONTEND_URL: z.string().url().default('http://localhost:5173'),
+
+  // Fichiers déposés (photos, documents)
+  UPLOAD_DIR: z.string().min(1).default('storage/uploads'),
 });
 
 export type Env = z.infer<typeof envSchema>;

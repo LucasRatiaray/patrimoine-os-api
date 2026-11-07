@@ -193,6 +193,59 @@ export class MailService {
       return false;
     }
   }
+
+  async sendNewIncidentEmail(
+    to: string,
+    incident: {
+      ownerFirstName: string;
+      tenantName: string;
+      propertyName: string;
+      title: string;
+      category: string;
+      urgency: string;
+      description: string;
+    },
+  ): Promise<boolean> {
+    const urgent =
+      incident.urgency === 'haute' || incident.urgency === 'critique';
+    const incidentsUrl = `${this.frontendUrl}/incidents`;
+    const html = `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 8px;">
+        <h2 style="color: ${urgent ? '#dc2626' : '#3b82f6'}; margin-top: 0;">Nouvel incident signalé</h2>
+        <p>Bonjour ${escapeHtml(incident.ownerFirstName)},</p>
+        <p><strong>${escapeHtml(incident.tenantName)}</strong> a signalé un incident sur le logement <strong>${escapeHtml(incident.propertyName)}</strong>.</p>
+        <table style="width: 100%; border-collapse: collapse; margin: 16px 0;">
+          <tr><td style="padding: 4px 0; color: #6b7280;">Objet</td><td style="padding: 4px 0;"><strong>${escapeHtml(incident.title)}</strong></td></tr>
+          <tr><td style="padding: 4px 0; color: #6b7280;">Catégorie</td><td style="padding: 4px 0;">${escapeHtml(incident.category)}</td></tr>
+          <tr><td style="padding: 4px 0; color: #6b7280;">Urgence</td><td style="padding: 4px 0;">${escapeHtml(incident.urgency)}</td></tr>
+        </table>
+        <p style="white-space: pre-line; background: #f9fafb; padding: 12px; border-radius: 6px;">${escapeHtml(incident.description)}</p>
+        <div style="text-align: center; margin: 32px 0;">
+          <a href="${incidentsUrl}" style="background-color: #3b82f6; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">
+            Suivre l'incident
+          </a>
+        </div>
+        <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 24px 0;" />
+        <p style="color: #9ca3af; font-size: 12px;">Notification envoyée par PatrimoineOS.</p>
+      </div>
+    `;
+
+    try {
+      await this.transporter.sendMail({
+        from: this.from,
+        to,
+        subject: `${urgent ? '[Urgent] ' : ''}Incident signalé — ${incident.propertyName}`,
+        html,
+      });
+      this.logger.log(`New incident email sent to ${to}`);
+      return true;
+    } catch (error) {
+      this.logger.error(
+        `Failed to send new incident email to ${to}: ${String(error)}`,
+      );
+      return false;
+    }
+  }
 }
 
 /** Les données saisies par les utilisateurs ne doivent pas injecter de HTML. */
