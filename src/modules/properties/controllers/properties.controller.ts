@@ -33,7 +33,10 @@ import {
 import { UpdatePropertyDto } from '../dto/update-property.dto';
 import type { Property } from '../entities/property.entity';
 import { ActiveLeaseReader } from '../services/active-lease.reader';
-import { CreatePropertyUseCase } from '../use-cases/create-property.use-case';
+import {
+  CreatePropertyUseCase,
+  type StatusManagedByLease,
+} from '../use-cases/create-property.use-case';
 import { DeletePropertyUseCase } from '../use-cases/delete-property.use-case';
 import {
   GetPropertyUseCase,
@@ -42,11 +45,18 @@ import {
 import { ListPropertiesUseCase } from '../use-cases/list-properties.use-case';
 import { UpdatePropertyUseCase } from '../use-cases/update-property.use-case';
 
-function unwrap<T>(result: Result<T, PropertyNotFound>): T {
-  if (!result.ok) {
-    throw new NotFoundException('Bien introuvable.');
+function unwrap<T>(
+  result: Result<T, PropertyNotFound | StatusManagedByLease>,
+): T {
+  if (result.ok) {
+    return result.value;
   }
-  return result.value;
+  if (result.error.code === 'STATUS_MANAGED_BY_LEASE') {
+    throw new ConflictException(
+      'Le statut « occupé » suit les baux : créez un bail pour louer le bien, résiliez-le pour le libérer.',
+    );
+  }
+  throw new NotFoundException('Bien introuvable.');
 }
 
 @ApiTags('properties')
@@ -108,11 +118,15 @@ export class PropertiesController {
   @Post()
   @ApiOperation({ summary: 'Ajouter un bien' })
   @ApiResponse({ status: 201, type: PropertyResponseDto })
+  @ApiResponse({
+    status: 409,
+    description: 'Statut « occupé » réservé aux baux',
+  })
   async create(
     @CurrentUser() current: AuthenticatedUser,
     @Body() dto: CreatePropertyDto,
   ): Promise<PropertyResponseDto> {
-    const property = await this.createProperty.execute(current.id, dto);
+    const property = unwrap(await this.createProperty.execute(current.id, dto));
     return PropertyResponseDto.fromEntity(property);
   }
 
@@ -120,6 +134,10 @@ export class PropertiesController {
   @ApiOperation({ summary: 'Modifier un bien (champs fournis uniquement)' })
   @ApiResponse({ status: 200, type: PropertyResponseDto })
   @ApiResponse({ status: 404, description: 'Bien introuvable' })
+  @ApiResponse({
+    status: 409,
+    description: 'Statut « occupé » posé ou retiré hors bail',
+  })
   async update(
     @CurrentUser() current: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) id: string,

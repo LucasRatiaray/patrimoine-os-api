@@ -50,7 +50,7 @@ describe('CreatePropertyUseCase', () => {
       repo as unknown as Repository<Property>,
     );
 
-    const created = await useCase.execute('owner-1', {
+    const result = await useCase.execute('owner-1', {
       name: 'T3 Paris',
       address: '24 rue de la République, Paris',
       monthlyRent: 1250,
@@ -58,6 +58,8 @@ describe('CreatePropertyUseCase', () => {
       coordinates: { lat: 48.85, lng: 2.35 },
     });
 
+    expect(result.ok).toBe(true);
+    const created = result.ok ? result.value : null;
     expect(created).toMatchObject({
       ownerId: 'owner-1',
       status: PropertyStatus.Vacant,
@@ -69,6 +71,26 @@ describe('CreatePropertyUseCase', () => {
       imageUrl: 'https://cdn.test/a.jpg',
     });
     expect(repo.save).toHaveBeenCalledWith(created);
+  });
+
+  it('refuse le statut « occupé » : il découle d’un bail', async () => {
+    const repo = makeRepo();
+    const useCase = new CreatePropertyUseCase(
+      repo as unknown as Repository<Property>,
+    );
+
+    const result = await useCase.execute('owner-1', {
+      name: 'T3 Paris',
+      address: '24 rue de la République, Paris',
+      monthlyRent: 1250,
+      status: PropertyStatus.Occupied,
+    });
+
+    expect(result).toEqual({
+      ok: false,
+      error: { code: 'STATUS_MANAGED_BY_LEASE' },
+    });
+    expect(repo.save).not.toHaveBeenCalled();
   });
 });
 
@@ -114,6 +136,48 @@ describe('UpdatePropertyUseCase', () => {
         charges: 50,
       });
     }
+  });
+
+  it.each([
+    ['libre -> occupé', PropertyStatus.Vacant, PropertyStatus.Occupied],
+    ['occupé -> libre', PropertyStatus.Occupied, PropertyStatus.Vacant],
+    ['occupé -> travaux', PropertyStatus.Occupied, PropertyStatus.UnderWorks],
+  ])('refuse de changer le statut %s hors bail', async (_label, from, to) => {
+    const repo = makeRepo();
+    repo.findOne.mockResolvedValue(
+      Object.assign(existingProperty(), { status: from }),
+    );
+    const useCase = new UpdatePropertyUseCase(
+      repo as unknown as Repository<Property>,
+    );
+
+    const result = await useCase.execute('owner-1', 'prop-1', {
+      status: to,
+    });
+
+    expect(result).toEqual({
+      ok: false,
+      error: { code: 'STATUS_MANAGED_BY_LEASE' },
+    });
+    expect(repo.save).not.toHaveBeenCalled();
+  });
+
+  it('accepte un bien loué renvoyé avec son statut inchangé', async () => {
+    const repo = makeRepo();
+    repo.findOne.mockResolvedValue(
+      Object.assign(existingProperty(), { status: PropertyStatus.Occupied }),
+    );
+    const useCase = new UpdatePropertyUseCase(
+      repo as unknown as Repository<Property>,
+    );
+
+    const result = await useCase.execute('owner-1', 'prop-1', {
+      status: PropertyStatus.Occupied,
+      description: 'Studio rénové',
+    });
+
+    expect(result.ok).toBe(true);
+    expect(repo.save).toHaveBeenCalled();
   });
 
   it('signale un bien introuvable sans rien enregistrer', async () => {
