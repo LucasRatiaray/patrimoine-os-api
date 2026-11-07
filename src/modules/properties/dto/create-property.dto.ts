@@ -52,6 +52,8 @@ export class CreatePropertyDto {
   @ApiPropertyOptional({
     enum: PropertyStatus,
     default: PropertyStatus.Vacant,
+    description:
+      '« occupé » est géré par les baux : refusé à la création, et un bien loué ne change pas de statut ici (409).',
   })
   @IsOptional()
   @IsEnum(PropertyStatus)
