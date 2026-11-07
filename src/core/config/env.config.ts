@@ -31,6 +31,20 @@ const envSchema = z.object({
   MAIL_FROM: z.string().default('PatrimoineOS <no-reply@patrimoine-os.fr>'),
   FRONTEND_URL: z.string().url().default('http://localhost:5173'),
 
+  // Connexion Google (OpenID Connect) : désactivée si l'un des trois manque.
+  GOOGLE_CLIENT_ID: z.string().optional(),
+  GOOGLE_CLIENT_SECRET: z.string().optional(),
+  GOOGLE_REDIRECT_URI: z.url().optional(),
+  // Points d'accès Google ; modifiables pour tester contre un fournisseur local.
+  GOOGLE_AUTH_URL: z
+    .url()
+    .default('https://accounts.google.com/o/oauth2/v2/auth'),
+  GOOGLE_TOKEN_URL: z.url().default('https://oauth2.googleapis.com/token'),
+  GOOGLE_JWKS_URL: z
+    .url()
+    .default('https://www.googleapis.com/oauth2/v3/certs'),
+  GOOGLE_ISSUER: z.string().default('https://accounts.google.com'),
+
   // Fichiers déposés (photos, documents)
   UPLOAD_DIR: z.string().min(1).default('storage/uploads'),
 });
