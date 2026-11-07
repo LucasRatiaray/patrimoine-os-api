@@ -28,6 +28,9 @@ export class PropertyResponseDto {
   @ApiProperty()
   dpe!: string;
 
+  @ApiProperty({ description: 'Annonce publiée (candidatures ouvertes)' })
+  listed!: boolean;
+
   @ApiProperty()
   description!: string;
 
@@ -69,6 +72,7 @@ export class PropertyResponseDto {
       charges: property.charges,
       deposit: property.deposit,
       dpe: property.dpe,
+      listed: property.listed,
       description: property.description,
       addedDate: property.createdAt.toISOString(),
       imageUrl: property.imageUrl ?? undefined,

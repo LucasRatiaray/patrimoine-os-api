@@ -3,6 +3,7 @@ import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
+  IsBoolean,
   IsEnum,
   IsLatitude,
   IsLongitude,
@@ -105,6 +106,15 @@ export class CreatePropertyDto {
   )
   @MaxLength(2048, { each: true })
   photos?: string[];
+
+  @ApiPropertyOptional({
+    default: false,
+    description:
+      'Annonce publiée : tant que le bien est libre, les candidats peuvent déposer un dossier',
+  })
+  @IsOptional()
+  @IsBoolean()
+  listed?: boolean;
 
   @ApiPropertyOptional({ type: CoordinatesDto })
   @IsOptional()
