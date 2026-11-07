@@ -31,6 +31,8 @@ import {
   PropertyResponseDto,
 } from '../dto/property-response.dto';
 import { UpdatePropertyDto } from '../dto/update-property.dto';
+import type { Property } from '../entities/property.entity';
+import { ActiveLeaseReader } from '../services/active-lease.reader';
 import { CreatePropertyUseCase } from '../use-cases/create-property.use-case';
 import { DeletePropertyUseCase } from '../use-cases/delete-property.use-case';
 import {
@@ -60,7 +62,20 @@ export class PropertiesController {
     private readonly createProperty: CreatePropertyUseCase,
     private readonly updateProperty: UpdatePropertyUseCase,
     private readonly deleteProperty: DeletePropertyUseCase,
+    private readonly activeLeases: ActiveLeaseReader,
   ) {}
+
+  /** Ajoute à chaque bien le locataire et les dates du bail en cours. */
+  private async present(
+    properties: Property[],
+  ): Promise<PropertyResponseDto[]> {
+    const leases = await this.activeLeases.byProperty(
+      properties.map((p) => p.id),
+    );
+    return properties.map((p) =>
+      PropertyResponseDto.fromEntity(p, leases.get(p.id)),
+    );
+  }
 
   @Get()
   @ApiOperation({ summary: 'Lister ses biens (recherche, filtre, tri, pages)' })
@@ -73,7 +88,7 @@ export class PropertiesController {
 
     return {
       ...page,
-      properties: page.properties.map((p) => PropertyResponseDto.fromEntity(p)),
+      properties: await this.present(page.properties),
     };
   }
 
@@ -86,7 +101,8 @@ export class PropertiesController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<PropertyResponseDto> {
     const property = unwrap(await this.getProperty.execute(current.id, id));
-    return PropertyResponseDto.fromEntity(property);
+    const [response] = await this.present([property]);
+    return response;
   }
 
   @Post()
@@ -112,7 +128,8 @@ export class PropertiesController {
     const property = unwrap(
       await this.updateProperty.execute(current.id, id, dto),
     );
-    return PropertyResponseDto.fromEntity(property);
+    const [response] = await this.present([property]);
+    return response;
   }
 
   @Delete(':id')
