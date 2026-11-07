@@ -10,6 +10,7 @@ import { MailModule } from './core/mail/mail.module';
 import { MetricsModule } from './core/metrics/metrics.module';
 import { MetricsInterceptor } from './core/metrics/metrics.interceptor';
 import { AuthModule } from './modules/auth/auth.module';
+import { PropertiesModule } from './modules/properties/properties.module';
 
 @Module({
   imports: [
@@ -28,6 +29,7 @@ import { AuthModule } from './modules/auth/auth.module';
     MailModule,
     MetricsModule,
     AuthModule,
+    PropertiesModule,
   ],
   controllers: [],
   providers: [

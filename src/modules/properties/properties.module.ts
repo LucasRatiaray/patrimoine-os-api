@@ -1,0 +1,24 @@
+import { Module } from '@nestjs/common';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { PropertiesController } from './controllers/properties.controller';
+import { Property } from './entities/property.entity';
+import { CreatePropertyUseCase } from './use-cases/create-property.use-case';
+import { DeletePropertyUseCase } from './use-cases/delete-property.use-case';
+import { GetPropertyUseCase } from './use-cases/get-property.use-case';
+import { ListPropertiesUseCase } from './use-cases/list-properties.use-case';
+import { UpdatePropertyUseCase } from './use-cases/update-property.use-case';
+
+@Module({
+  imports: [TypeOrmModule.forFeature([Property])],
+  controllers: [PropertiesController],
+  providers: [
+    ListPropertiesUseCase,
+    GetPropertyUseCase,
+    CreatePropertyUseCase,
+    UpdatePropertyUseCase,
+    DeletePropertyUseCase,
+  ],
+  // Les futurs modules (baux, loyers, tableau de bord) lisent les biens.
+  exports: [TypeOrmModule, GetPropertyUseCase],
+})
+export class PropertiesModule {}

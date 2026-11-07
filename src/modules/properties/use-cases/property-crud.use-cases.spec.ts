@@ -1,0 +1,165 @@
+import { Repository } from 'typeorm';
+import { Property, PropertyStatus } from '../entities/property.entity';
+import { CreatePropertyUseCase } from './create-property.use-case';
+import { DeletePropertyUseCase } from './delete-property.use-case';
+import { GetPropertyUseCase } from './get-property.use-case';
+import { UpdatePropertyUseCase } from './update-property.use-case';
+
+type RepoMock = {
+  create: jest.Mock;
+  save: jest.Mock;
+  findOne: jest.Mock;
+  softDelete: jest.Mock;
+};
+
+function makeRepo(): RepoMock {
+  return {
+    create: jest.fn((fields: Partial<Property>) =>
+      Object.assign(new Property(), fields),
+    ),
+    save: jest.fn((p: Property) => Promise.resolve(p)),
+    findOne: jest.fn(),
+    softDelete: jest.fn(),
+  };
+}
+
+function existingProperty(): Property {
+  return Object.assign(new Property(), {
+    id: 'prop-1',
+    ownerId: 'owner-1',
+    name: 'T2 Lyon',
+    address: '1 rue X, Lyon',
+    status: PropertyStatus.Vacant,
+    monthlyRent: 800,
+    charges: 50,
+    deposit: 800,
+    dpe: 'D',
+    description: '',
+    imageUrl: null,
+    photos: [],
+    latitude: null,
+    longitude: null,
+  });
+}
+
+describe('CreatePropertyUseCase', () => {
+  it('rattache le bien au propriétaire connecté et applique les défauts', async () => {
+    const repo = makeRepo();
+    const useCase = new CreatePropertyUseCase(
+      repo as unknown as Repository<Property>,
+    );
+
+    const created = await useCase.execute('owner-1', {
+      name: 'T3 Paris',
+      address: '24 rue de la République, Paris',
+      monthlyRent: 1250,
+      photos: ['https://cdn.test/a.jpg', 'https://cdn.test/b.jpg'],
+      coordinates: { lat: 48.85, lng: 2.35 },
+    });
+
+    expect(created).toMatchObject({
+      ownerId: 'owner-1',
+      status: PropertyStatus.Vacant,
+      charges: 0,
+      deposit: 0,
+      latitude: 48.85,
+      longitude: 2.35,
+      // Sans vignette explicite, la première photo sert de couverture.
+      imageUrl: 'https://cdn.test/a.jpg',
+    });
+    expect(repo.save).toHaveBeenCalledWith(created);
+  });
+});
+
+describe('GetPropertyUseCase', () => {
+  it('ne cherche que parmi les biens du propriétaire', async () => {
+    const repo = makeRepo();
+    repo.findOne.mockResolvedValue(null);
+    const useCase = new GetPropertyUseCase(
+      repo as unknown as Repository<Property>,
+    );
+
+    const result = await useCase.execute('owner-2', 'prop-1');
+
+    expect(repo.findOne).toHaveBeenCalledWith({
+      where: { id: 'prop-1', ownerId: 'owner-2' },
+    });
+    expect(result).toEqual({
+      ok: false,
+      error: { code: 'PROPERTY_NOT_FOUND' },
+    });
+  });
+});
+
+describe('UpdatePropertyUseCase', () => {
+  it('ne modifie que les champs fournis', async () => {
+    const repo = makeRepo();
+    repo.findOne.mockResolvedValue(existingProperty());
+    const useCase = new UpdatePropertyUseCase(
+      repo as unknown as Repository<Property>,
+    );
+
+    const result = await useCase.execute('owner-1', 'prop-1', {
+      monthlyRent: 850,
+      status: PropertyStatus.UnderWorks,
+    });
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value).toMatchObject({
+        monthlyRent: 850,
+        status: PropertyStatus.UnderWorks,
+        name: 'T2 Lyon',
+        charges: 50,
+      });
+    }
+  });
+
+  it('signale un bien introuvable sans rien enregistrer', async () => {
+    const repo = makeRepo();
+    repo.findOne.mockResolvedValue(null);
+    const useCase = new UpdatePropertyUseCase(
+      repo as unknown as Repository<Property>,
+    );
+
+    const result = await useCase.execute('owner-1', 'prop-x', {
+      monthlyRent: 1,
+    });
+
+    expect(result.ok).toBe(false);
+    expect(repo.save).not.toHaveBeenCalled();
+  });
+});
+
+describe('DeletePropertyUseCase', () => {
+  it('supprime logiquement le bien du propriétaire', async () => {
+    const repo = makeRepo();
+    repo.softDelete.mockResolvedValue({ affected: 1 });
+    const useCase = new DeletePropertyUseCase(
+      repo as unknown as Repository<Property>,
+    );
+
+    const result = await useCase.execute('owner-1', 'prop-1');
+
+    expect(repo.softDelete).toHaveBeenCalledWith({
+      id: 'prop-1',
+      ownerId: 'owner-1',
+    });
+    expect(result.ok).toBe(true);
+  });
+
+  it('signale un bien introuvable ou appartenant à un autre', async () => {
+    const repo = makeRepo();
+    repo.softDelete.mockResolvedValue({ affected: 0 });
+    const useCase = new DeletePropertyUseCase(
+      repo as unknown as Repository<Property>,
+    );
+
+    const result = await useCase.execute('owner-2', 'prop-1');
+
+    expect(result).toEqual({
+      ok: false,
+      error: { code: 'PROPERTY_NOT_FOUND' },
+    });
+  });
+});
