@@ -1,10 +1,12 @@
 import { Injectable } from '@nestjs/common';
-import { DataSource } from 'typeorm';
+import { DataSource, IsNull, MoreThan } from 'typeorm';
 import { err, ok, type Result } from '../../../shared/result';
 import {
   Property,
   PropertyStatus,
 } from '../../properties/entities/property.entity';
+import { startOfMonth } from '../../../shared/time/calendar';
+import { RentPayment } from '../../rents/entities/rent-payment.entity';
 import { Lease } from '../entities/lease.entity';
 
 export type TerminateLeaseError =
@@ -39,6 +41,14 @@ export class TerminateLeaseUseCase {
 
       lease.terminatedAt = endDate;
       await manager.save(lease);
+
+      // Les échéances déjà générées pour les mois suivant la fin du bail
+      // n'ont plus lieu d'être, sauf si elles ont été payées.
+      await manager.delete(RentPayment, {
+        leaseId: lease.id,
+        periodStart: MoreThan(startOfMonth(endDate)),
+        paymentDate: IsNull(),
+      });
 
       // Libère le bien, sauf s'il a été passé en travaux entre-temps.
       const property = await manager.findOne(Property, {
