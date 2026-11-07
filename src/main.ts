@@ -6,6 +6,7 @@ import cookieParser from 'cookie-parser';
 import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './core/filters/all-exceptions.filter';
 import { setupSwagger } from './core/config/swagger.config';
+import { SocketIoAdapter } from './core/websocket/socket-io.adapter';
 import type { Env } from './core/config/env.config';
 
 async function bootstrap() {
@@ -20,6 +21,9 @@ async function bootstrap() {
     origin: config.get('CORS_ORIGIN', { infer: true }),
     credentials: true,
   });
+  app.useWebSocketAdapter(
+    new SocketIoAdapter(app, config.get('CORS_ORIGIN', { infer: true })),
+  );
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,
