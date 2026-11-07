@@ -1,4 +1,5 @@
 import { Repository } from 'typeorm';
+import { Lease } from '../../leases/entities/lease.entity';
 import { Property, PropertyStatus } from '../entities/property.entity';
 import { CreatePropertyUseCase } from './create-property.use-case';
 import { DeletePropertyUseCase } from './delete-property.use-case';
@@ -132,12 +133,19 @@ describe('UpdatePropertyUseCase', () => {
 });
 
 describe('DeletePropertyUseCase', () => {
-  it('supprime logiquement le bien du propriétaire', async () => {
+  function setup(hasActiveLease: boolean, affected: number) {
     const repo = makeRepo();
-    repo.softDelete.mockResolvedValue({ affected: 1 });
+    repo.softDelete.mockResolvedValue({ affected });
+    const leases = { exists: jest.fn().mockResolvedValue(hasActiveLease) };
     const useCase = new DeletePropertyUseCase(
       repo as unknown as Repository<Property>,
+      leases as unknown as Repository<Lease>,
     );
+    return { repo, leases, useCase };
+  }
+
+  it('supprime logiquement le bien du propriétaire', async () => {
+    const { repo, useCase } = setup(false, 1);
 
     const result = await useCase.execute('owner-1', 'prop-1');
 
@@ -149,11 +157,7 @@ describe('DeletePropertyUseCase', () => {
   });
 
   it('signale un bien introuvable ou appartenant à un autre', async () => {
-    const repo = makeRepo();
-    repo.softDelete.mockResolvedValue({ affected: 0 });
-    const useCase = new DeletePropertyUseCase(
-      repo as unknown as Repository<Property>,
-    );
+    const { useCase } = setup(false, 0);
 
     const result = await useCase.execute('owner-2', 'prop-1');
 
@@ -161,5 +165,17 @@ describe('DeletePropertyUseCase', () => {
       ok: false,
       error: { code: 'PROPERTY_NOT_FOUND' },
     });
+  });
+
+  it('refuse de supprimer un bien qui a un bail en cours', async () => {
+    const { repo, useCase } = setup(true, 1);
+
+    const result = await useCase.execute('owner-1', 'prop-1');
+
+    expect(result).toEqual({
+      ok: false,
+      error: { code: 'PROPERTY_HAS_ACTIVE_LEASE' },
+    });
+    expect(repo.softDelete).not.toHaveBeenCalled();
   });
 });
