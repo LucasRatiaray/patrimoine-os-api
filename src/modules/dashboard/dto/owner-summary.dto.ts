@@ -13,7 +13,7 @@ export class OwnerKpisDto {
   @ApiProperty({ description: 'Nombre de locataires en retard' })
   overdueCount!: number;
 
-  @ApiProperty({ description: 'Incidents ouverts (module à venir : 0)' })
+  @ApiProperty({ description: 'Incidents nouveaux ou en cours' })
   openIncidents!: number;
 
   @ApiProperty()
