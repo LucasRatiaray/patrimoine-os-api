@@ -10,6 +10,7 @@ import type {
   ListPropertiesQueryDto,
   PropertySortField,
 } from '../dto/list-properties-query.dto';
+import { escapeLikePattern } from '../../../shared/sql/escape-like-pattern';
 import { Property } from '../entities/property.entity';
 
 export type PropertyPage = {
@@ -24,11 +25,6 @@ const SORT_COLUMNS: Record<PropertySortField, keyof Property> = {
   addedDate: 'createdAt',
   monthlyRent: 'monthlyRent',
 };
-
-/** Neutralise les jokers LIKE saisis par l'utilisateur (`%`, `_`, `\`). */
-export function escapeLikePattern(input: string): string {
-  return input.replace(/[\\%_]/g, (char) => `\\${char}`);
-}
 
 @Injectable()
 export class ListPropertiesUseCase {
