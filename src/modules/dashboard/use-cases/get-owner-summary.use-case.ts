@@ -17,6 +17,7 @@ import {
   RentStatus,
 } from '../../rents/entities/rent-payment.entity';
 import { RentScheduleService } from '../../rents/services/rent-schedule.service';
+import { Incident } from '../../incidents/entities/incident.entity';
 import type {
   ActivityItemDto,
   OwnerSummaryDto,
@@ -65,6 +66,8 @@ export class GetOwnerSummaryUseCase {
     private readonly leases: Repository<Lease>,
     @InjectRepository(RentPayment)
     private readonly rents: Repository<RentPayment>,
+    @InjectRepository(Incident)
+    private readonly incidents: Repository<Incident>,
     private readonly schedule: RentScheduleService,
   ) {}
 
@@ -74,7 +77,7 @@ export class GetOwnerSummaryUseCase {
   ): Promise<OwnerSummaryDto> {
     await this.schedule.syncForOwner(ownerId, today);
 
-    const [properties, leases, rents] = await Promise.all([
+    const [properties, leases, rents, incidents] = await Promise.all([
       this.properties.find({ where: { ownerId } }),
       this.leases.find({
         where: { ownerId },
@@ -84,6 +87,11 @@ export class GetOwnerSummaryUseCase {
       this.rents.find({
         where: { ownerId },
         relations: { lease: { property: true, tenant: true } },
+        withDeleted: true,
+      }),
+      this.incidents.find({
+        where: { ownerId },
+        relations: { property: true, tenant: true },
         withDeleted: true,
       }),
     ]);
@@ -112,7 +120,8 @@ export class GetOwnerSummaryUseCase {
         ),
         overdueAmount: round2(overdue.reduce((sum, r) => sum + r.amount, 0)),
         overdueCount: new Set(overdue.map((rent) => rent.lease?.tenantId)).size,
-        openIncidents: 0,
+        openIncidents: incidents.filter((incident) => !incident.isClosed())
+          .length,
         totalProperties: properties.length,
         rentedProperties: rented,
       },
@@ -125,7 +134,7 @@ export class GetOwnerSummaryUseCase {
         severity:
           rent.statusOn(today) === RentStatus.Unpaid ? 'high' : 'medium',
       })),
-      recentActivity: this.recentActivity(leases, rents),
+      recentActivity: this.recentActivity(leases, rents, incidents),
       propertySummary: {
         total: properties.length,
         rented,
@@ -142,6 +151,7 @@ export class GetOwnerSummaryUseCase {
   private recentActivity(
     leases: Lease[],
     rents: RentPayment[],
+    incidents: Incident[],
   ): ActivityItemDto[] {
     const payments = rents
       .filter((rent) => rent.paymentDate !== null)
@@ -169,7 +179,14 @@ export class GetOwnerSummaryUseCase {
         timestamp: new Date(`${lease.terminatedAt}T12:00:00Z`).toISOString(),
       }));
 
-    return [...payments, ...signed, ...terminated]
+    const reported = incidents.map((incident): ActivityItemDto => ({
+      id: `incident-${incident.id}`,
+      type: 'incident',
+      description: `Incident signalé — ${incident.title} · ${incident.property?.name ?? ''}`,
+      timestamp: incident.createdAt.toISOString(),
+    }));
+
+    return [...payments, ...signed, ...terminated, ...reported]
       .sort((a, b) => b.timestamp.localeCompare(a.timestamp))
       .slice(0, MAX_ACTIVITY);
   }
