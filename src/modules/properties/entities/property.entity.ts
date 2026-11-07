@@ -84,6 +84,10 @@ export class Property {
   @Column({ type: 'varchar', length: 50, default: '' })
   dpe!: string;
 
+  /** Annonce publiée : le bien libre est proposé aux candidats. */
+  @Column({ name: 'is_listed', type: 'boolean', default: false })
+  listed!: boolean;
+
   @Column({ type: 'text', default: '' })
   description!: string;
 

@@ -246,6 +246,92 @@ export class MailService {
       return false;
     }
   }
+
+  async sendNewApplicationEmail(
+    to: string,
+    application: {
+      ownerFirstName: string;
+      applicantName: string;
+      propertyName: string;
+      occupation: string;
+      monthlyIncome: number;
+    },
+  ): Promise<boolean> {
+    const income = new Intl.NumberFormat('fr-FR', {
+      style: 'currency',
+      currency: 'EUR',
+    }).format(application.monthlyIncome);
+    const html = `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 8px;">
+        <h2 style="color: #3b82f6; margin-top: 0;">Nouvelle candidature</h2>
+        <p>Bonjour ${escapeHtml(application.ownerFirstName)},</p>
+        <p><strong>${escapeHtml(application.applicantName)}</strong> a déposé un dossier pour <strong>${escapeHtml(application.propertyName)}</strong>.</p>
+        <p>Situation : ${escapeHtml(application.occupation)} — revenus déclarés : ${income} / mois.</p>
+        <div style="text-align: center; margin: 32px 0;">
+          <a href="${this.frontendUrl}/candidate" style="background-color: #3b82f6; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">
+            Étudier le dossier
+          </a>
+        </div>
+        <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 24px 0;" />
+        <p style="color: #9ca3af; font-size: 12px;">Notification envoyée par PatrimoineOS.</p>
+      </div>
+    `;
+    return this.send(
+      to,
+      `Nouvelle candidature — ${application.propertyName}`,
+      html,
+      'new application',
+    );
+  }
+
+  async sendApplicationDecisionEmail(
+    to: string,
+    decision: {
+      applicantFirstName: string;
+      propertyName: string;
+      accepted: boolean;
+    },
+  ): Promise<boolean> {
+    const html = `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 8px;">
+        <h2 style="color: ${decision.accepted ? '#16a34a' : '#6b7280'}; margin-top: 0;">
+          ${decision.accepted ? 'Votre dossier a été retenu' : 'Votre dossier n’a pas été retenu'}
+        </h2>
+        <p>Bonjour ${escapeHtml(decision.applicantFirstName)},</p>
+        ${
+          decision.accepted
+            ? `<p>Le bailleur a accepté votre candidature pour <strong>${escapeHtml(decision.propertyName)}</strong>. Il vous contactera pour la signature du bail ; vous retrouverez ensuite votre bail, vos loyers et vos quittances dans votre espace locataire.</p>`
+            : `<p>Le bailleur n’a pas retenu votre candidature pour <strong>${escapeHtml(decision.propertyName)}</strong>. Conformément à la réglementation, vos justificatifs ont été supprimés.</p>`
+        }
+        <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 24px 0;" />
+        <p style="color: #9ca3af; font-size: 12px;">Notification envoyée par PatrimoineOS.</p>
+      </div>
+    `;
+    return this.send(
+      to,
+      `Votre candidature — ${decision.propertyName}`,
+      html,
+      'application decision',
+    );
+  }
+
+  private async send(
+    to: string,
+    subject: string,
+    html: string,
+    kind: string,
+  ): Promise<boolean> {
+    try {
+      await this.transporter.sendMail({ from: this.from, to, subject, html });
+      this.logger.log(`${kind} email sent to ${to}`);
+      return true;
+    } catch (error) {
+      this.logger.error(
+        `Failed to send ${kind} email to ${to}: ${String(error)}`,
+      );
+      return false;
+    }
+  }
 }
 
 /** Les données saisies par les utilisateurs ne doivent pas injecter de HTML. */
