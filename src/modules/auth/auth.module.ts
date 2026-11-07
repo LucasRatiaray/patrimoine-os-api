@@ -10,6 +10,7 @@ import { LoginUseCase } from './use-cases/login.use-case';
 import { GetMeUseCase } from './use-cases/get-me.use-case';
 import { APP_GUARD } from '@nestjs/core';
 import { AccessTokenGuard } from './guards/access-token.guard';
+import { RolesGuard } from './guards/roles.guard';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { RefreshToken } from './entities/refresh-token.entity';
 import { TokenService } from './services/token.service';
@@ -67,7 +68,9 @@ import { VerifyMagicLinkUseCase } from './use-cases/verify-magic-link.use-case';
     VerifyMagicLinkUseCase,
     PasswordHasherService,
     TokenService,
+    // L'ordre compte : authentifier avant de vérifier le rôle.
     { provide: APP_GUARD, useClass: AccessTokenGuard },
+    { provide: APP_GUARD, useClass: RolesGuard },
   ],
 })
 export class AuthModule {}
