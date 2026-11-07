@@ -20,6 +20,8 @@ export interface UserDataExport {
     isEmailVerified: boolean;
     emailVerifiedAt: string | null;
     twoFactorEnabled: boolean;
+    /** Compte Google relié pour la connexion (l'identifiant Google n'est pas exporté). */
+    googleLinked: boolean;
     lastPasswordChangeAt: string;
     lastLoginAt: string | null;
     createdAt: string;
@@ -68,6 +70,7 @@ export class ExportUserDataUseCase {
         isEmailVerified: user.isEmailVerified(),
         emailVerifiedAt: user.emailVerifiedAt?.toISOString() ?? null,
         twoFactorEnabled: user.twoFactorEnabled,
+        googleLinked: user.googleId !== null && user.googleId !== undefined,
         lastPasswordChangeAt: user.lastPasswordChangeAt.toISOString(),
         lastLoginAt: user.lastLoginAt?.toISOString() ?? null,
         createdAt: user.createdAt.toISOString(),
