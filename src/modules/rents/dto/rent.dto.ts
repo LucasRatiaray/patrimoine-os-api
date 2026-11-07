@@ -124,6 +124,10 @@ export class RentResponseDto {
   @ApiProperty() propertyName!: string;
   @ApiProperty() propertyAddress!: string;
   @ApiProperty({ description: 'Loyer + charges' }) amount!: number;
+  @ApiProperty({
+    description: 'Provision pour charges incluse dans le montant (quittance)',
+  })
+  charges!: number;
   @ApiProperty({ example: '2026-06-05' }) dueDate!: string;
   @ApiProperty({ enum: RentStatus }) status!: RentStatus;
   @ApiProperty({ example: 'Juin 2026' }) period!: string;
@@ -148,6 +152,8 @@ export class RentResponseDto {
       propertyName: lease?.property?.name ?? '',
       propertyAddress: lease?.property?.address ?? '',
       amount: rent.amount,
+      // Ventilation pour la quittance : charges du bail, plafonnées au montant.
+      charges: Math.min(lease?.charges ?? 0, rent.amount),
       dueDate: rent.dueDate,
       status: rent.statusOn(today),
       period: monthLabel(rent.periodStart),
