@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import type { Lease } from '../../leases/entities/lease.entity';
 import { Property, PropertyStatus } from '../entities/property.entity';
 import { CoordinatesDto } from './create-property.dto';
 
@@ -42,7 +43,21 @@ export class PropertyResponseDto {
   @ApiPropertyOptional({ type: CoordinatesDto })
   coordinates?: CoordinatesDto;
 
-  static fromEntity(property: Property): PropertyResponseDto {
+  @ApiPropertyOptional({ description: 'Locataire du bail en cours' })
+  tenantName?: string;
+
+  @ApiPropertyOptional({ description: 'Début du bail en cours' })
+  leaseStart?: string;
+
+  @ApiPropertyOptional({ description: 'Durée du bail en cours' })
+  leaseDuration?: string;
+
+  static fromEntity(
+    property: Property,
+    activeLease?: Lease,
+  ): PropertyResponseDto {
+    const tenant = activeLease?.tenant;
+
     const { latitude, longitude } = property;
 
     return {
@@ -62,6 +77,9 @@ export class PropertyResponseDto {
         latitude !== null && longitude !== null
           ? { lat: latitude, lng: longitude }
           : undefined,
+      tenantName: tenant ? `${tenant.firstName} ${tenant.lastName}` : undefined,
+      leaseStart: activeLease?.startDate,
+      leaseDuration: activeLease?.durationLabel,
     };
   }
 }

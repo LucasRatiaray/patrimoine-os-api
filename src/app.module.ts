@@ -10,8 +10,10 @@ import { MailModule } from './core/mail/mail.module';
 import { MetricsModule } from './core/metrics/metrics.module';
 import { MetricsInterceptor } from './core/metrics/metrics.interceptor';
 import { AuthModule } from './modules/auth/auth.module';
+import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { LeasesModule } from './modules/leases/leases.module';
 import { PropertiesModule } from './modules/properties/properties.module';
+import { RentsModule } from './modules/rents/rents.module';
 import { TenantsModule } from './modules/tenants/tenants.module';
 
 @Module({
@@ -34,6 +36,8 @@ import { TenantsModule } from './modules/tenants/tenants.module';
     PropertiesModule,
     TenantsModule,
     LeasesModule,
+    RentsModule,
+    DashboardModule,
   ],
   controllers: [],
   providers: [

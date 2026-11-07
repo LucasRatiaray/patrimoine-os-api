@@ -14,6 +14,7 @@ type ManagerMock = {
   exists: jest.Mock;
   create: jest.Mock;
   save: jest.Mock;
+  delete: jest.Mock;
 };
 
 function makeManager(): ManagerMock {
@@ -24,6 +25,7 @@ function makeManager(): ManagerMock {
       Object.assign(new Lease(), fields),
     ),
     save: jest.fn((entity: unknown) => Promise.resolve(entity)),
+    delete: jest.fn().mockResolvedValue({ affected: 0 }),
   };
 }
 
