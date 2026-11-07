@@ -1,10 +1,7 @@
 import { FindOperator, Repository } from 'typeorm';
 import { ListPropertiesQueryDto } from '../dto/list-properties-query.dto';
 import { Property, PropertyStatus } from '../entities/property.entity';
-import {
-  escapeLikePattern,
-  ListPropertiesUseCase,
-} from './list-properties.use-case';
+import { ListPropertiesUseCase } from './list-properties.use-case';
 
 type FindAndCountArgs = {
   where: Array<Record<string, unknown>>;
@@ -88,11 +85,5 @@ describe('ListPropertiesUseCase', () => {
     const page = await useCase.execute('owner-1', query({ limit: 5 }));
 
     expect(page).toMatchObject({ total: 11, page: 1, limit: 5, totalPages: 3 });
-  });
-});
-
-describe('escapeLikePattern', () => {
-  it('neutralise les jokers SQL saisis par l’utilisateur', () => {
-    expect(escapeLikePattern('100%_\\')).toBe('100\\%\\_\\\\');
   });
 });

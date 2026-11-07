@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { Lease } from '../leases/entities/lease.entity';
 import { PropertiesController } from './controllers/properties.controller';
 import { Property } from './entities/property.entity';
 import { CreatePropertyUseCase } from './use-cases/create-property.use-case';
@@ -9,7 +10,7 @@ import { ListPropertiesUseCase } from './use-cases/list-properties.use-case';
 import { UpdatePropertyUseCase } from './use-cases/update-property.use-case';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Property])],
+  imports: [TypeOrmModule.forFeature([Property, Lease])],
   controllers: [PropertiesController],
   providers: [
     ListPropertiesUseCase,

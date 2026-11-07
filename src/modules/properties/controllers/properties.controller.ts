@@ -1,5 +1,6 @@
 import {
   Body,
+  ConflictException,
   Controller,
   Delete,
   Get,
@@ -116,13 +117,26 @@ export class PropertiesController {
 
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiOperation({ summary: 'Supprimer un bien' })
+  @ApiOperation({ summary: 'Supprimer un bien sans bail en cours' })
   @ApiResponse({ status: 204, description: 'Bien supprimé' })
   @ApiResponse({ status: 404, description: 'Bien introuvable' })
+  @ApiResponse({ status: 409, description: 'Bail en cours' })
   async remove(
     @CurrentUser() current: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<void> {
-    unwrap(await this.deleteProperty.execute(current.id, id));
+    const result = await this.deleteProperty.execute(current.id, id);
+    if (result.ok) {
+      return;
+    }
+
+    switch (result.error.code) {
+      case 'PROPERTY_NOT_FOUND':
+        throw new NotFoundException('Bien introuvable.');
+      case 'PROPERTY_HAS_ACTIVE_LEASE':
+        throw new ConflictException(
+          'Ce bien a un bail en cours : résiliez-le avant de le supprimer.',
+        );
+    }
   }
 }
