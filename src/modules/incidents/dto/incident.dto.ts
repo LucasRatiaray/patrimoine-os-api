@@ -67,6 +67,20 @@ export class IncidentTimelineEventDto {
   @ApiProperty() updatedBy!: string;
 }
 
+export class IncidentAttachmentDto {
+  @ApiProperty() id!: string;
+  @ApiProperty({ description: 'Nom du fichier déposé' }) name!: string;
+  @ApiProperty({ example: 'image/jpeg' }) mimeType!: string;
+  @ApiProperty({ description: 'Taille en octets' }) size!: number;
+  @ApiProperty() uploadedBy!: string;
+  @ApiProperty({ description: 'ISO 8601' }) createdAt!: string;
+  @ApiProperty({
+    description:
+      'Chemin de téléchargement, relatif à /api/v1 (jeton d’accès requis)',
+  })
+  url!: string;
+}
+
 export class IncidentResponseDto {
   @ApiProperty() id!: string;
   @ApiProperty() leaseId!: string;
@@ -80,15 +94,12 @@ export class IncidentResponseDto {
   @ApiProperty() description!: string;
   @ApiProperty({ enum: IncidentStatus }) status!: IncidentStatus;
   @ApiProperty({ description: 'ISO 8601' }) createdAt!: string;
-  @ApiProperty({
-    type: [Object],
-    description: 'Pièces jointes (upload à venir)',
-  })
-  attachments!: never[];
+  @ApiProperty({ type: [IncidentAttachmentDto] })
+  attachments!: IncidentAttachmentDto[];
   @ApiProperty({ type: [IncidentTimelineEventDto] })
   timeline!: IncidentTimelineEventDto[];
 
-  /** `property`, `tenant` et `events` doivent être chargés. */
+  /** `property`, `tenant`, `events` et `attachments` doivent être chargés. */
   static fromEntity(incident: Incident): IncidentResponseDto {
     const tenant = incident.tenant;
     const events = [...(incident.events ?? [])].sort(
@@ -108,7 +119,17 @@ export class IncidentResponseDto {
       description: incident.description,
       status: incident.status,
       createdAt: incident.createdAt.toISOString(),
-      attachments: [],
+      attachments: [...(incident.attachments ?? [])]
+        .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+        .map((attachment) => ({
+          id: attachment.id,
+          name: attachment.originalName,
+          mimeType: attachment.mimeType,
+          size: attachment.sizeBytes,
+          uploadedBy: attachment.uploadedByName,
+          createdAt: attachment.createdAt.toISOString(),
+          url: `/incidents/${incident.id}/attachments/${attachment.id}`,
+        })),
       timeline: events.map((event) => ({
         id: event.id,
         date: event.createdAt.toISOString(),

@@ -20,7 +20,12 @@ export type UpdateIncidentError =
   | { code: 'INCIDENT_CLOSED' }
   | { code: 'TRANSITION_NOT_ALLOWED' };
 
-const WITH_DETAILS = { property: true, tenant: true, events: true } as const;
+const WITH_DETAILS = {
+  property: true,
+  tenant: true,
+  events: true,
+  attachments: true,
+} as const;
 
 const STATUS_LABELS: Record<IncidentStatus, string> = {
   [IncidentStatus.New]: 'nouveau',

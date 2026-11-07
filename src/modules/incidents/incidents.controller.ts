@@ -1,21 +1,32 @@
 import {
+  BadRequestException,
   Body,
   ConflictException,
   Controller,
   ForbiddenException,
   Get,
+  Header,
   NotFoundException,
   Param,
   ParseUUIDPipe,
   Post,
   Put,
+  StreamableFile,
+  UploadedFiles,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FilesInterceptor } from '@nestjs/platform-express';
 import {
   ApiBearerAuth,
+  ApiBody,
+  ApiConsumes,
   ApiOperation,
+  ApiProduces,
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import { memoryStorage } from 'multer';
+import { FileStorageService } from '../../core/storage/file-storage.service';
 import { Roles } from '../../shared/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import type { AuthenticatedUser } from '../auth/types/authenticated-user';
@@ -31,8 +42,20 @@ import {
   ListIncidentsUseCase,
   UpdateIncidentStatusUseCase,
 } from './use-cases/incidents.use-cases';
+import {
+  AddIncidentAttachmentsUseCase,
+  GetIncidentAttachmentUseCase,
+  MAX_ATTACHMENT_BYTES,
+  MAX_ATTACHMENTS_PER_INCIDENT,
+  MAX_FILES_PER_UPLOAD,
+} from './use-cases/incident-attachments.use-cases';
 
 const INCIDENT_NOT_FOUND = 'Incident introuvable.';
+
+const uploadInterceptor = FilesInterceptor('files', MAX_FILES_PER_UPLOAD, {
+  storage: memoryStorage(),
+  limits: { fileSize: MAX_ATTACHMENT_BYTES, files: MAX_FILES_PER_UPLOAD },
+});
 
 @ApiTags('incidents')
 @ApiBearerAuth()
@@ -45,6 +68,9 @@ export class IncidentsController {
     private readonly getIncident: GetIncidentUseCase,
     private readonly createIncident: CreateIncidentUseCase,
     private readonly updateStatus: UpdateIncidentStatusUseCase,
+    private readonly addAttachments: AddIncidentAttachmentsUseCase,
+    private readonly getAttachment: GetIncidentAttachmentUseCase,
+    private readonly storage: FileStorageService,
   ) {}
 
   @Get()
@@ -117,6 +143,82 @@ export class IncidentsController {
     }
 
     return this.load(current, id);
+  }
+
+  @Post(':id/attachments')
+  @UseInterceptors(uploadInterceptor)
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: {
+        files: { type: 'array', items: { type: 'string', format: 'binary' } },
+      },
+    },
+  })
+  @ApiOperation({
+    summary: `Joindre des photos (JPEG, PNG, WebP) ou des PDF : ${MAX_FILES_PER_UPLOAD} fichiers de 5 Mo maximum par envoi, ${MAX_ATTACHMENTS_PER_INCIDENT} par incident`,
+  })
+  @ApiResponse({ status: 201, type: IncidentResponseDto })
+  @ApiResponse({ status: 400, description: 'Aucun fichier ou type refusé' })
+  @ApiResponse({ status: 404, description: INCIDENT_NOT_FOUND })
+  @ApiResponse({ status: 409, description: 'Incident clos ou limite atteinte' })
+  @ApiResponse({ status: 413, description: 'Fichier trop volumineux' })
+  async upload(
+    @CurrentUser() current: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @UploadedFiles() files: Express.Multer.File[] | undefined,
+  ): Promise<IncidentResponseDto> {
+    const result = await this.addAttachments.execute(current, id, files ?? []);
+
+    if (!result.ok) {
+      const error = result.error;
+      switch (error.code) {
+        case 'NO_FILE':
+          throw new BadRequestException(
+            'Aucun fichier reçu (champ « files »).',
+          );
+        case 'UNSUPPORTED_FILE_TYPE':
+          throw new BadRequestException(
+            `« ${error.fileName} » n’est ni une image (JPEG, PNG, WebP) ni un PDF.`,
+          );
+        case 'INCIDENT_NOT_FOUND':
+          throw new NotFoundException(INCIDENT_NOT_FOUND);
+        case 'INCIDENT_CLOSED':
+          throw new ConflictException('Cet incident est clos.');
+        case 'TOO_MANY_ATTACHMENTS':
+          throw new ConflictException(
+            `Limite de ${MAX_ATTACHMENTS_PER_INCIDENT} pièces jointes : encore ${error.remaining} possible(s).`,
+          );
+      }
+    }
+
+    return this.load(current, id);
+  }
+
+  @Get(':id/attachments/:attachmentId')
+  @Header('X-Content-Type-Options', 'nosniff')
+  @Header('Cache-Control', 'private, max-age=3600')
+  @ApiProduces('image/jpeg', 'image/png', 'image/webp', 'application/pdf')
+  @ApiOperation({ summary: 'Télécharger une pièce jointe' })
+  @ApiResponse({ status: 200, description: 'Contenu du fichier' })
+  @ApiResponse({ status: 404, description: 'Pièce jointe introuvable' })
+  async download(
+    @CurrentUser() current: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('attachmentId', ParseUUIDPipe) attachmentId: string,
+  ): Promise<StreamableFile> {
+    const result = await this.getAttachment.execute(current, id, attachmentId);
+    if (!result.ok) {
+      throw new NotFoundException('Pièce jointe introuvable.');
+    }
+
+    const attachment = result.value;
+    return new StreamableFile(this.storage.open(attachment.storageKey), {
+      type: attachment.mimeType,
+      length: attachment.sizeBytes,
+      disposition: `inline; filename*=UTF-8''${encodeURIComponent(attachment.originalName)}`,
+    });
   }
 
   private async load(

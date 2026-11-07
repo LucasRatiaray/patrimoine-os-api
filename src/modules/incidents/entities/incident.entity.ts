@@ -13,6 +13,7 @@ import { Lease } from '../../leases/entities/lease.entity';
 import { Property } from '../../properties/entities/property.entity';
 import { Tenant } from '../../tenants/entities/tenant.entity';
 import { User } from '../../users/entities/user.entity';
+import { IncidentAttachment } from './incident-attachment.entity';
 import { IncidentEvent } from './incident-event.entity';
 import {
   IncidentCategory,
@@ -106,6 +107,9 @@ export class Incident {
 
   @OneToMany(() => IncidentEvent, (event) => event.incident)
   events?: IncidentEvent[];
+
+  @OneToMany(() => IncidentAttachment, (attachment) => attachment.incident)
+  attachments?: IncidentAttachment[];
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;
