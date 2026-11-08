@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import type { Lease } from '../../leases/entities/lease.entity';
+import type { PropertyComparison } from '../entities/property-comparison.entity';
 import {
   type PropertyFile,
   PropertyFileKind,
@@ -26,6 +27,34 @@ export class PropertyFileDto {
       size: file.sizeBytes,
       addedDate: file.createdAt.toISOString(),
       url,
+    };
+  }
+}
+
+/** Comparatif avant/après ; les deux URL sont des routes authentifiées. */
+export class PropertyComparisonDto {
+  @ApiProperty() id!: string;
+  @ApiProperty() title!: string;
+  @ApiProperty() category!: string;
+  @ApiProperty({ description: 'Fin des travaux, ou date d’ajout (AAAA-MM-JJ)' })
+  date!: string;
+  @ApiProperty({ description: 'Date d’ajout (ISO 8601)' }) addedDate!: string;
+  @ApiProperty({ example: '/properties/{id}/comparisons/{cid}/before' })
+  beforeUrl!: string;
+  @ApiProperty({ example: '/properties/{id}/comparisons/{cid}/after' })
+  afterUrl!: string;
+
+  static fromEntity(comparison: PropertyComparison): PropertyComparisonDto {
+    const base = `/properties/${comparison.propertyId}/comparisons/${comparison.id}`;
+    return {
+      id: comparison.id,
+      title: comparison.title,
+      category: comparison.category,
+      date:
+        comparison.doneOn ?? comparison.createdAt.toISOString().slice(0, 10),
+      addedDate: comparison.createdAt.toISOString(),
+      beforeUrl: `${base}/before`,
+      afterUrl: `${base}/after`,
     };
   }
 }
@@ -76,6 +105,12 @@ export class PropertyResponseDto {
   })
   files!: PropertyFileDto[];
 
+  @ApiProperty({
+    type: [PropertyComparisonDto],
+    description: 'Comparatifs avant/après travaux',
+  })
+  comparisons!: PropertyComparisonDto[];
+
   @ApiPropertyOptional({ type: CoordinatesDto })
   coordinates?: CoordinatesDto;
 
@@ -115,6 +150,9 @@ export class PropertyResponseDto {
           f,
           `/properties/${property.id}/files/${f.id}`,
         ),
+      ),
+      comparisons: (property.comparisons ?? []).map((c) =>
+        PropertyComparisonDto.fromEntity(c),
       ),
       coordinates:
         latitude !== null && longitude !== null

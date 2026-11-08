@@ -1,6 +1,7 @@
 import { Repository } from 'typeorm';
 import type { FileStorageService } from '../../../core/storage/file-storage.service';
 import { Lease } from '../../leases/entities/lease.entity';
+import { PropertyComparison } from '../entities/property-comparison.entity';
 import { PropertyFile } from '../entities/property-file.entity';
 import { Property, PropertyStatus } from '../entities/property.entity';
 import { CreatePropertyUseCase } from './create-property.use-case';
@@ -203,6 +204,7 @@ describe('DeletePropertyUseCase', () => {
     hasActiveLease: boolean,
     affected: number,
     storedKeys: string[] = [],
+    comparisonKeys: [string, string][] = [],
   ) {
     const repo = makeRepo();
     repo.softDelete.mockResolvedValue({ affected });
@@ -213,14 +215,23 @@ describe('DeletePropertyUseCase', () => {
         .mockResolvedValue(storedKeys.map((storageKey) => ({ storageKey }))),
       delete: jest.fn().mockResolvedValue({ affected: storedKeys.length }),
     };
+    const comparisons = {
+      find: jest
+        .fn()
+        .mockResolvedValue(
+          comparisonKeys.map((keys) => ({ storageKeys: () => keys })),
+        ),
+      delete: jest.fn().mockResolvedValue({ affected: comparisonKeys.length }),
+    };
     const storage = { remove: jest.fn().mockResolvedValue(undefined) };
     const useCase = new DeletePropertyUseCase(
       repo as unknown as Repository<Property>,
       leases as unknown as Repository<Lease>,
       files as unknown as Repository<PropertyFile>,
+      comparisons as unknown as Repository<PropertyComparison>,
       storage as unknown as FileStorageService,
     );
-    return { repo, leases, files, storage, useCase };
+    return { repo, leases, files, comparisons, storage, useCase };
   }
 
   it('supprime logiquement le bien du propriétaire', async () => {
@@ -247,6 +258,22 @@ describe('DeletePropertyUseCase', () => {
     expect(files.delete).toHaveBeenCalledWith({ propertyId: 'prop-1' });
     expect(storage.remove).toHaveBeenCalledWith('properties/a.jpg');
     expect(storage.remove).toHaveBeenCalledWith('properties/b.pdf');
+  });
+
+  it('efface les comparatifs avant/après et leurs deux photos', async () => {
+    const { comparisons, storage, useCase } = setup(
+      false,
+      1,
+      [],
+      [['comparisons/avant.jpg', 'comparisons/apres.jpg']],
+    );
+
+    const result = await useCase.execute('owner-1', 'prop-1');
+
+    expect(result.ok).toBe(true);
+    expect(comparisons.delete).toHaveBeenCalledWith({ propertyId: 'prop-1' });
+    expect(storage.remove).toHaveBeenCalledWith('comparisons/avant.jpg');
+    expect(storage.remove).toHaveBeenCalledWith('comparisons/apres.jpg');
   });
 
   it('signale un bien introuvable ou appartenant à un autre', async () => {

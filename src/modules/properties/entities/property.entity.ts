@@ -13,6 +13,7 @@ import {
 } from 'typeorm';
 import { decimalTransformer } from '../../../core/database/transformers/decimal.transformer';
 import { User } from '../../users/entities/user.entity';
+import { PropertyComparison } from './property-comparison.entity';
 import { PropertyFile } from './property-file.entity';
 
 /** Valeurs exposées telles quelles par l'API : c'est le contrat du front. */
@@ -120,6 +121,10 @@ export class Property {
   /** Photos et documents déposés (chargés à la demande). */
   @OneToMany(() => PropertyFile, (file) => file.property)
   files?: PropertyFile[];
+
+  /** Comparatifs avant/après travaux (chargés à la demande). */
+  @OneToMany(() => PropertyComparison, (comparison) => comparison.property)
+  comparisons?: PropertyComparison[];
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;
