@@ -1,7 +1,34 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import type { Lease } from '../../leases/entities/lease.entity';
+import {
+  type PropertyFile,
+  PropertyFileKind,
+} from '../entities/property-file.entity';
 import { Property, PropertyStatus } from '../entities/property.entity';
 import { CoordinatesDto } from './create-property.dto';
+
+/** Photo ou document déposé ; `url` est la route de téléchargement (authentifiée). */
+export class PropertyFileDto {
+  @ApiProperty() id!: string;
+  @ApiProperty({ enum: PropertyFileKind }) kind!: PropertyFileKind;
+  @ApiProperty() name!: string;
+  @ApiProperty() mimeType!: string;
+  @ApiProperty({ description: 'Taille en octets' }) size!: number;
+  @ApiProperty({ description: 'Date de dépôt (ISO 8601)' }) addedDate!: string;
+  @ApiProperty({ example: '/properties/{id}/files/{fileId}' }) url!: string;
+
+  static fromEntity(file: PropertyFile, url: string): PropertyFileDto {
+    return {
+      id: file.id,
+      kind: file.kind,
+      name: file.originalName,
+      mimeType: file.mimeType,
+      size: file.sizeBytes,
+      addedDate: file.createdAt.toISOString(),
+      url,
+    };
+  }
+}
 
 export class PropertyResponseDto {
   @ApiProperty()
@@ -43,6 +70,12 @@ export class PropertyResponseDto {
   @ApiProperty({ type: [String] })
   photos!: string[];
 
+  @ApiProperty({
+    type: [PropertyFileDto],
+    description: 'Photos et documents déposés',
+  })
+  files!: PropertyFileDto[];
+
   @ApiPropertyOptional({ type: CoordinatesDto })
   coordinates?: CoordinatesDto;
 
@@ -77,6 +110,12 @@ export class PropertyResponseDto {
       addedDate: property.createdAt.toISOString(),
       imageUrl: property.imageUrl ?? undefined,
       photos: property.photos,
+      files: (property.files ?? []).map((f) =>
+        PropertyFileDto.fromEntity(
+          f,
+          `/properties/${property.id}/files/${f.id}`,
+        ),
+      ),
       coordinates:
         latitude !== null && longitude !== null
           ? { lat: latitude, lng: longitude }

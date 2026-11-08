@@ -15,6 +15,7 @@ import { LeaseResponseDto } from '../leases/dto/lease-response.dto';
 import { Lease } from '../leases/entities/lease.entity';
 import { PushDevice } from '../notifications/entities/push-device.entity';
 import { PropertyResponseDto } from '../properties/dto/property-response.dto';
+import { PropertyFile } from '../properties/entities/property-file.entity';
 import { Property } from '../properties/entities/property.entity';
 import { ReminderResponseDto, RentResponseDto } from '../rents/dto/rent.dto';
 import { RentPayment } from '../rents/entities/rent-payment.entity';
@@ -34,7 +35,10 @@ export interface ConversationExport {
 
 /** Données métier liées au compte, dans le format des réponses de l'API. */
 export interface BusinessDataExport {
-  /** Biens du propriétaire, supprimés compris (`deletedAt`). */
+  /**
+   * Biens du propriétaire, supprimés compris (`deletedAt`), avec leurs photos
+   * et documents (`files`, chemin de téléchargement dans `url`).
+   */
   properties: (PropertyResponseDto & { deletedAt: string | null })[];
   /**
    * Propriétaire : ses fiches locataires. Locataire : les fiches que des
@@ -102,6 +106,8 @@ export class PersonalDataCollector {
     private readonly messages: Repository<ChatMessage>,
     @InjectRepository(PushDevice)
     private readonly devices: Repository<PushDevice>,
+    @InjectRepository(PropertyFile)
+    private readonly propertyFiles: Repository<PropertyFile>,
     private readonly accounts: TenantAccountResolver,
   ) {}
 
@@ -129,12 +135,18 @@ export class PersonalDataCollector {
   }
 
   /**
-   * Fichiers déposés qui disparaissent avec le compte : pièces jointes des
-   * incidents du propriétaire et justificatifs des dossiers reçus (comme
-   * propriétaire) ou déposés (comme candidat).
+   * Fichiers déposés qui disparaissent avec le compte : photos et documents
+   * des biens et pièces jointes des incidents du propriétaire, justificatifs
+   * des dossiers reçus (comme propriétaire) ou déposés (comme candidat).
    */
   async storageKeysToErase(userId: string): Promise<string[]> {
-    const [attachments, documents] = await Promise.all([
+    const [propertyFiles, attachments, documents] = await Promise.all([
+      this.propertyFiles
+        .createQueryBuilder('f')
+        .innerJoin('f.property', 'p')
+        .withDeleted()
+        .where('p.owner_id = :userId', { userId })
+        .getMany(),
       this.attachments
         .createQueryBuilder('a')
         .innerJoin('a.incident', 'i')
@@ -148,7 +160,9 @@ export class PersonalDataCollector {
         })
         .getMany(),
     ]);
-    return [...attachments, ...documents].map((f) => f.storageKey);
+    return [...propertyFiles, ...attachments, ...documents].map(
+      (f) => f.storageKey,
+    );
   }
 
   // --- propriétaire ---
@@ -168,8 +182,9 @@ export class PersonalDataCollector {
     ] = await Promise.all([
       this.properties.find({
         where: { ownerId },
+        relations: { files: true },
         withDeleted: true,
-        order: { createdAt: 'ASC' },
+        order: { createdAt: 'ASC', files: { createdAt: 'ASC' } },
       }),
       this.tenants.find({
         where: { ownerId },

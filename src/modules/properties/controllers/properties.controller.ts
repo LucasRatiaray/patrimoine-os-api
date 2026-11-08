@@ -1,9 +1,11 @@
 import {
+  BadRequestException,
   Body,
   ConflictException,
   Controller,
   Delete,
   Get,
+  Header,
   HttpCode,
   HttpStatus,
   NotFoundException,
@@ -12,13 +14,22 @@ import {
   Post,
   Put,
   Query,
+  StreamableFile,
+  UploadedFiles,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FilesInterceptor } from '@nestjs/platform-express';
 import {
   ApiBearerAuth,
+  ApiBody,
+  ApiConsumes,
   ApiOperation,
+  ApiProduces,
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import { memoryStorage } from 'multer';
+import { FileStorageService } from '../../../core/storage/file-storage.service';
 import { Roles } from '../../../shared/decorators/roles.decorator';
 import type { Result } from '../../../shared/result';
 import { CurrentUser } from '../../auth/decorators/current-user.decorator';
@@ -31,6 +42,8 @@ import {
   PropertyResponseDto,
 } from '../dto/property-response.dto';
 import { UpdatePropertyDto } from '../dto/update-property.dto';
+import { UploadPropertyFilesDto } from '../dto/upload-property-files.dto';
+import { PropertyFileKind } from '../entities/property-file.entity';
 import type { Property } from '../entities/property.entity';
 import { ActiveLeaseReader } from '../services/active-lease.reader';
 import {
@@ -44,6 +57,22 @@ import {
 } from '../use-cases/get-property.use-case';
 import { ListPropertiesUseCase } from '../use-cases/list-properties.use-case';
 import { UpdatePropertyUseCase } from '../use-cases/update-property.use-case';
+import {
+  AddPropertyFilesUseCase,
+  DeletePropertyFileUseCase,
+  GetPropertyFileUseCase,
+  MAX_FILES_PER_KIND,
+  MAX_FILES_PER_UPLOAD,
+  MAX_PROPERTY_FILE_BYTES,
+  PropertyFilesReader,
+} from '../use-cases/property-files.use-cases';
+
+const uploadInterceptor = FilesInterceptor('files', MAX_FILES_PER_UPLOAD, {
+  storage: memoryStorage(),
+  limits: { fileSize: MAX_PROPERTY_FILE_BYTES, files: MAX_FILES_PER_UPLOAD },
+});
+
+const FILE_NOT_FOUND = 'Fichier introuvable.';
 
 function unwrap<T>(
   result: Result<T, PropertyNotFound | StatusManagedByLease>,
@@ -73,17 +102,30 @@ export class PropertiesController {
     private readonly updateProperty: UpdatePropertyUseCase,
     private readonly deleteProperty: DeletePropertyUseCase,
     private readonly activeLeases: ActiveLeaseReader,
+    private readonly fileReader: PropertyFilesReader,
+    private readonly addFiles: AddPropertyFilesUseCase,
+    private readonly getFile: GetPropertyFileUseCase,
+    private readonly deleteFile: DeletePropertyFileUseCase,
+    private readonly storage: FileStorageService,
   ) {}
 
-  /** Ajoute à chaque bien le locataire et les dates du bail en cours. */
+  /**
+   * Ajoute à chaque bien le locataire et les dates du bail en cours, ainsi
+   * que ses photos et documents.
+   */
   private async present(
     properties: Property[],
   ): Promise<PropertyResponseDto[]> {
-    const leases = await this.activeLeases.byProperty(
-      properties.map((p) => p.id),
-    );
+    const ids = properties.map((p) => p.id);
+    const [leases, files] = await Promise.all([
+      this.activeLeases.byProperty(ids),
+      this.fileReader.byProperty(ids),
+    ]);
     return properties.map((p) =>
-      PropertyResponseDto.fromEntity(p, leases.get(p.id)),
+      PropertyResponseDto.fromEntity(
+        Object.assign(p, { files: files.get(p.id) ?? [] }),
+        leases.get(p.id),
+      ),
     );
   }
 
@@ -172,6 +214,106 @@ export class PropertiesController {
         throw new ConflictException(
           'Ce bien a un bail en cours : résiliez-le avant de le supprimer.',
         );
+    }
+  }
+
+  @Post(':id/files')
+  @UseInterceptors(uploadInterceptor)
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['kind', 'files'],
+      properties: {
+        kind: { type: 'string', enum: Object.values(PropertyFileKind) },
+        files: { type: 'array', items: { type: 'string', format: 'binary' } },
+      },
+    },
+  })
+  @ApiOperation({
+    summary: `Déposer des photos (JPEG, PNG, WebP) ou des documents (PDF ou images) : ${MAX_FILES_PER_UPLOAD} fichiers de 5 Mo maximum par envoi, ${MAX_FILES_PER_KIND.photo} photos et ${MAX_FILES_PER_KIND.document} documents par bien`,
+  })
+  @ApiResponse({ status: 201, type: PropertyResponseDto })
+  @ApiResponse({ status: 400, description: 'Aucun fichier ou type refusé' })
+  @ApiResponse({ status: 404, description: 'Bien introuvable' })
+  @ApiResponse({ status: 409, description: 'Limite de fichiers atteinte' })
+  @ApiResponse({ status: 413, description: 'Fichier trop volumineux' })
+  async upload(
+    @CurrentUser() current: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UploadPropertyFilesDto,
+    @UploadedFiles() files: Express.Multer.File[] | undefined,
+  ): Promise<PropertyResponseDto> {
+    const result = await this.addFiles.execute(
+      current.id,
+      id,
+      dto.kind,
+      files ?? [],
+    );
+
+    if (!result.ok) {
+      const error = result.error;
+      switch (error.code) {
+        case 'NO_FILE':
+          throw new BadRequestException(
+            'Aucun fichier reçu (champ « files »).',
+          );
+        case 'UNSUPPORTED_FILE_TYPE':
+          throw new BadRequestException(
+            error.kind === PropertyFileKind.Photo
+              ? `« ${error.fileName} » n’est pas une image JPEG, PNG ou WebP.`
+              : `« ${error.fileName} » n’est ni un PDF ni une image (JPEG, PNG, WebP).`,
+          );
+        case 'PROPERTY_NOT_FOUND':
+          throw new NotFoundException('Bien introuvable.');
+        case 'TOO_MANY_FILES':
+          throw new ConflictException(
+            `Limite de ${MAX_FILES_PER_KIND[error.kind]} ${error.kind === PropertyFileKind.Photo ? 'photos' : 'documents'} par bien : encore ${error.remaining} possible(s).`,
+          );
+      }
+    }
+
+    return this.findOne(current, id);
+  }
+
+  @Get(':id/files/:fileId')
+  @Header('X-Content-Type-Options', 'nosniff')
+  @Header('Cache-Control', 'private, max-age=3600')
+  @ApiProduces('image/jpeg', 'image/png', 'image/webp', 'application/pdf')
+  @ApiOperation({ summary: 'Télécharger une photo ou un document du bien' })
+  @ApiResponse({ status: 200, description: 'Contenu du fichier' })
+  @ApiResponse({ status: 404, description: FILE_NOT_FOUND })
+  async download(
+    @CurrentUser() current: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('fileId', ParseUUIDPipe) fileId: string,
+  ): Promise<StreamableFile> {
+    const result = await this.getFile.execute(current.id, id, fileId);
+    if (!result.ok) {
+      throw new NotFoundException(FILE_NOT_FOUND);
+    }
+
+    const file = result.value;
+    return new StreamableFile(this.storage.open(file.storageKey), {
+      type: file.mimeType,
+      length: file.sizeBytes,
+      disposition: `inline; filename*=UTF-8''${encodeURIComponent(file.originalName)}`,
+    });
+  }
+
+  @Delete(':id/files/:fileId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Supprimer une photo ou un document du bien' })
+  @ApiResponse({ status: 204, description: 'Fichier supprimé' })
+  @ApiResponse({ status: 404, description: FILE_NOT_FOUND })
+  async removeFile(
+    @CurrentUser() current: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('fileId', ParseUUIDPipe) fileId: string,
+  ): Promise<void> {
+    const result = await this.deleteFile.execute(current.id, id, fileId);
+    if (!result.ok) {
+      throw new NotFoundException(FILE_NOT_FOUND);
     }
   }
 }

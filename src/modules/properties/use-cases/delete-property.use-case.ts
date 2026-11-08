@@ -1,8 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Repository } from 'typeorm';
+import { FileStorageService } from '../../../core/storage/file-storage.service';
 import { err, ok, type Result } from '../../../shared/result';
 import { Lease } from '../../leases/entities/lease.entity';
+import { PropertyFile } from '../entities/property-file.entity';
 import { Property } from '../entities/property.entity';
 import type { PropertyNotFound } from './get-property.use-case';
 
@@ -16,12 +18,16 @@ export class DeletePropertyUseCase {
     private readonly properties: Repository<Property>,
     @InjectRepository(Lease)
     private readonly leases: Repository<Lease>,
+    @InjectRepository(PropertyFile)
+    private readonly files: Repository<PropertyFile>,
+    private readonly storage: FileStorageService,
   ) {}
 
   /**
    * Suppression logique, refusée tant qu'un bail est en cours : les baux et
    * quittances rattachés au bien doivent rester consultables (obligations
-   * comptables du bailleur).
+   * comptables du bailleur). Les photos et documents déposés, eux, n'ont
+   * plus d'usage : ils sont effacés avec le bien.
    */
   async execute(
     ownerId: string,
@@ -39,6 +45,15 @@ export class DeletePropertyUseCase {
       ownerId,
     });
 
-    return affected ? ok(undefined) : err({ code: 'PROPERTY_NOT_FOUND' });
+    if (!affected) {
+      return err({ code: 'PROPERTY_NOT_FOUND' });
+    }
+
+    const files = await this.files.find({ where: { propertyId } });
+    if (files.length > 0) {
+      await this.files.delete({ propertyId });
+      await Promise.all(files.map((f) => this.storage.remove(f.storageKey)));
+    }
+    return ok(undefined);
   }
 }

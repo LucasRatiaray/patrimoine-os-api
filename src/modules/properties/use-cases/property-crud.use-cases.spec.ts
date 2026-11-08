@@ -1,5 +1,7 @@
 import { Repository } from 'typeorm';
+import type { FileStorageService } from '../../../core/storage/file-storage.service';
 import { Lease } from '../../leases/entities/lease.entity';
+import { PropertyFile } from '../entities/property-file.entity';
 import { Property, PropertyStatus } from '../entities/property.entity';
 import { CreatePropertyUseCase } from './create-property.use-case';
 import { DeletePropertyUseCase } from './delete-property.use-case';
@@ -197,15 +199,28 @@ describe('UpdatePropertyUseCase', () => {
 });
 
 describe('DeletePropertyUseCase', () => {
-  function setup(hasActiveLease: boolean, affected: number) {
+  function setup(
+    hasActiveLease: boolean,
+    affected: number,
+    storedKeys: string[] = [],
+  ) {
     const repo = makeRepo();
     repo.softDelete.mockResolvedValue({ affected });
     const leases = { exists: jest.fn().mockResolvedValue(hasActiveLease) };
+    const files = {
+      find: jest
+        .fn()
+        .mockResolvedValue(storedKeys.map((storageKey) => ({ storageKey }))),
+      delete: jest.fn().mockResolvedValue({ affected: storedKeys.length }),
+    };
+    const storage = { remove: jest.fn().mockResolvedValue(undefined) };
     const useCase = new DeletePropertyUseCase(
       repo as unknown as Repository<Property>,
       leases as unknown as Repository<Lease>,
+      files as unknown as Repository<PropertyFile>,
+      storage as unknown as FileStorageService,
     );
-    return { repo, leases, useCase };
+    return { repo, leases, files, storage, useCase };
   }
 
   it('supprime logiquement le bien du propriétaire', async () => {
@@ -220,8 +235,22 @@ describe('DeletePropertyUseCase', () => {
     expect(result.ok).toBe(true);
   });
 
+  it('efface les photos et documents déposés sur le bien', async () => {
+    const { files, storage, useCase } = setup(false, 1, [
+      'properties/a.jpg',
+      'properties/b.pdf',
+    ]);
+
+    const result = await useCase.execute('owner-1', 'prop-1');
+
+    expect(result.ok).toBe(true);
+    expect(files.delete).toHaveBeenCalledWith({ propertyId: 'prop-1' });
+    expect(storage.remove).toHaveBeenCalledWith('properties/a.jpg');
+    expect(storage.remove).toHaveBeenCalledWith('properties/b.pdf');
+  });
+
   it('signale un bien introuvable ou appartenant à un autre', async () => {
-    const { useCase } = setup(false, 0);
+    const { files, storage, useCase } = setup(false, 0, ['properties/a.jpg']);
 
     const result = await useCase.execute('owner-2', 'prop-1');
 
@@ -229,6 +258,8 @@ describe('DeletePropertyUseCase', () => {
       ok: false,
       error: { code: 'PROPERTY_NOT_FOUND' },
     });
+    expect(files.delete).not.toHaveBeenCalled();
+    expect(storage.remove).not.toHaveBeenCalled();
   });
 
   it('refuse de supprimer un bien qui a un bail en cours', async () => {

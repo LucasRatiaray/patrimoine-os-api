@@ -8,6 +8,7 @@ import { IncidentAttachment } from '../incidents/entities/incident-attachment.en
 import { Incident } from '../incidents/entities/incident.entity';
 import { Lease } from '../leases/entities/lease.entity';
 import { PushDevice } from '../notifications/entities/push-device.entity';
+import { PropertyFile } from '../properties/entities/property-file.entity';
 import { Property } from '../properties/entities/property.entity';
 import { RentPayment } from '../rents/entities/rent-payment.entity';
 import { RentReminder } from '../rents/entities/rent-reminder.entity';
@@ -20,6 +21,7 @@ import { PersonalDataCollector } from './personal-data.collector';
   imports: [
     TypeOrmModule.forFeature([
       Property,
+      PropertyFile,
       Tenant,
       Lease,
       RentPayment,

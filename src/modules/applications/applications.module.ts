@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { Property } from '../properties/entities/property.entity';
+import { PropertiesModule } from '../properties/properties.module';
 import { ApplicationsController } from './applications.controller';
 import { ApplicationDocument } from './entities/application-document.entity';
 import { RentalApplication } from './entities/rental-application.entity';
@@ -20,6 +21,7 @@ import {
       ApplicationDocument,
       Property,
     ]),
+    PropertiesModule,
   ],
   controllers: [ApplicationsController],
   providers: [

@@ -11,6 +11,8 @@ import {
   Min,
   MinLength,
 } from 'class-validator';
+import { PropertyFileDto } from '../../properties/dto/property-response.dto';
+import { PropertyFileKind } from '../../properties/entities/property-file.entity';
 import type { Property } from '../../properties/entities/property.entity';
 import {
   ApplicationDocumentCategory,
@@ -33,6 +35,12 @@ export class ListingResponseDto {
   @ApiProperty() description!: string;
   @ApiPropertyOptional() imageUrl?: string;
   @ApiProperty({ type: [String] }) photos!: string[];
+  @ApiProperty({
+    type: [PropertyFileDto],
+    description:
+      'Photos déposées par le bailleur (les documents restent privés)',
+  })
+  uploadedPhotos!: PropertyFileDto[];
   @ApiProperty({ description: 'Prénom du bailleur' }) ownerFirstName!: string;
 
   static fromEntity(property: Property): ListingResponseDto {
@@ -47,6 +55,14 @@ export class ListingResponseDto {
       description: property.description,
       imageUrl: property.imageUrl ?? undefined,
       photos: property.photos,
+      uploadedPhotos: (property.files ?? [])
+        .filter((f) => f.kind === PropertyFileKind.Photo)
+        .map((f) =>
+          PropertyFileDto.fromEntity(
+            f,
+            `/listings/${property.id}/photos/${f.id}`,
+          ),
+        ),
       ownerFirstName: property.owner?.firstName ?? '',
     };
   }
