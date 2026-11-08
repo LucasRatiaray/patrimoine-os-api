@@ -32,6 +32,13 @@ import { DeleteAccountUseCase } from './use-cases/delete-account.use-case';
 import { RequestMagicLinkUseCase } from './use-cases/request-magic-link.use-case';
 import { VerifyMagicLinkUseCase } from './use-cases/verify-magic-link.use-case';
 
+import { GoogleAuthController } from './controllers/google-auth.controller';
+import { GoogleOAuthClient } from './oauth/google-oauth.client';
+import {
+  CompleteGoogleLoginUseCase,
+  GoogleSignInUseCase,
+} from './use-cases/google-login.use-cases';
+
 @Module({
   imports: [
     UsersModule,
@@ -47,10 +54,13 @@ import { VerifyMagicLinkUseCase } from './use-cases/verify-magic-link.use-case';
       }),
     }),
   ],
-  controllers: [AuthController],
+  controllers: [AuthController, GoogleAuthController],
   providers: [
     SignupUseCase,
     LoginUseCase,
+    GoogleOAuthClient,
+    GoogleSignInUseCase,
+    CompleteGoogleLoginUseCase,
     GetMeUseCase,
     RefreshUseCase,
     LogoutUseCase,
