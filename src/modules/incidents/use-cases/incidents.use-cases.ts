@@ -5,6 +5,7 @@ import { MailService } from '../../../core/mail/mail.service';
 import { err, ok, type Result } from '../../../shared/result';
 import type { AuthenticatedUser } from '../../auth/types/authenticated-user';
 import { Lease } from '../../leases/entities/lease.entity';
+import { PushNotificationService } from '../../notifications/services/push-notification.service';
 import { Property } from '../../properties/entities/property.entity';
 import { TenantAccountResolver } from '../../tenant-portal/services/tenant-account.resolver';
 import { User, UserRole } from '../../users/entities/user.entity';
@@ -115,6 +116,7 @@ export class CreateIncidentUseCase {
     private readonly dataSource: DataSource,
     private readonly accounts: TenantAccountResolver,
     private readonly mail: MailService,
+    private readonly push: PushNotificationService,
   ) {}
 
   /**
@@ -195,6 +197,12 @@ export class CreateIncidentUseCase {
       return;
     }
 
+    void this.push.notifyUsers([owner.id], {
+      title: `Nouvel incident : ${incident.title}`,
+      body: `${tenantName} · ${property?.name ?? ''} · urgence ${incident.urgency}`,
+      data: { type: 'incident', incidentId: incident.id },
+    });
+
     await this.mail.sendNewIncidentEmail(owner.email, {
       ownerFirstName: owner.firstName,
       tenantName,
@@ -214,6 +222,7 @@ export class UpdateIncidentStatusUseCase {
     private readonly getIncident: GetIncidentUseCase,
     @InjectRepository(User)
     private readonly users: Repository<User>,
+    private readonly push: PushNotificationService,
   ) {}
 
   /**
@@ -265,6 +274,24 @@ export class UpdateIncidentStatusUseCase {
       );
     });
 
+    await this.notifyOtherParty(user, incident, dto);
     return ok(incident.id);
+  }
+
+  /** Le propriétaire prévient le locataire, le locataire qui annule prévient le propriétaire. */
+  private async notifyOtherParty(
+    user: AuthenticatedUser,
+    incident: Incident,
+    dto: UpdateIncidentStatusDto,
+  ): Promise<void> {
+    const recipients =
+      user.role === UserRole.Owner
+        ? await this.push.tenantAccountIds(incident.tenantId).catch(() => [])
+        : [incident.ownerId];
+    void this.push.notifyUsers(recipients, {
+      title: `Incident ${STATUS_LABELS[dto.status]} : ${incident.title}`,
+      body: dto.comment || `Statut passé à « ${STATUS_LABELS[dto.status]} ».`,
+      data: { type: 'incident', incidentId: incident.id },
+    });
   }
 }
