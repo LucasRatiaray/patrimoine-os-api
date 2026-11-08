@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { PrivacyModule } from '../privacy/privacy.module';
 import { AuthController } from './controllers/auth.controller';
 import { UsersModule } from '../users/users.module';
 import { SignupUseCase } from './use-cases/signup.use-case';
@@ -31,8 +32,6 @@ import { ExportUserDataUseCase } from './use-cases/export-user-data.use-case';
 import { DeleteAccountUseCase } from './use-cases/delete-account.use-case';
 import { RequestMagicLinkUseCase } from './use-cases/request-magic-link.use-case';
 import { VerifyMagicLinkUseCase } from './use-cases/verify-magic-link.use-case';
-
-import { PrivacyModule } from '../privacy/privacy.module';
 
 @Module({
   imports: [
