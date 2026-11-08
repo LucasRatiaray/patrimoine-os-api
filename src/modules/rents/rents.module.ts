@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { Lease } from '../leases/entities/lease.entity';
+import { NotificationsModule } from '../notifications/notifications.module';
 import { RentsController } from './controllers/rents.controller';
 import { RentPayment } from './entities/rent-payment.entity';
 import { RentReminder } from './entities/rent-reminder.entity';
@@ -15,7 +16,10 @@ import {
 } from './use-cases/rents.use-cases';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([RentPayment, RentReminder, Lease])],
+  imports: [
+    TypeOrmModule.forFeature([RentPayment, RentReminder, Lease]),
+    NotificationsModule,
+  ],
   controllers: [RentsController],
   providers: [
     RentScheduleService,

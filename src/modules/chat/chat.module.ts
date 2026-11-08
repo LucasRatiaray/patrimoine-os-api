@@ -4,6 +4,7 @@ import { JwtModule } from '@nestjs/jwt';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import type { Env } from '../../core/config/env.config';
 import { Lease } from '../leases/entities/lease.entity';
+import { NotificationsModule } from '../notifications/notifications.module';
 import { TenantPortalModule } from '../tenant-portal/tenant-portal.module';
 import { User } from '../users/entities/user.entity';
 import { ChatController } from './chat.controller';
@@ -16,6 +17,7 @@ import { Conversation } from './entities/conversation.entity';
   imports: [
     TypeOrmModule.forFeature([Conversation, ChatMessage, Lease, User]),
     TenantPortalModule,
+    NotificationsModule,
     // Même secret que les jetons d'accès : la connexion WebSocket les vérifie.
     JwtModule.registerAsync({
       imports: [ConfigModule],

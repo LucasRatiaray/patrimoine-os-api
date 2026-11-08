@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { NotificationsModule } from '../notifications/notifications.module';
 import { TenantPortalModule } from '../tenant-portal/tenant-portal.module';
 import { User } from '../users/entities/user.entity';
 import { IncidentAttachment } from './entities/incident-attachment.entity';
@@ -27,6 +28,7 @@ import {
       User,
     ]),
     TenantPortalModule,
+    NotificationsModule,
   ],
   controllers: [IncidentsController],
   providers: [

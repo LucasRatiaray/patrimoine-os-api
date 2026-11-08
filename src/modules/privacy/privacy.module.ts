@@ -7,6 +7,7 @@ import { Conversation } from '../chat/entities/conversation.entity';
 import { IncidentAttachment } from '../incidents/entities/incident-attachment.entity';
 import { Incident } from '../incidents/entities/incident.entity';
 import { Lease } from '../leases/entities/lease.entity';
+import { PushDevice } from '../notifications/entities/push-device.entity';
 import { Property } from '../properties/entities/property.entity';
 import { RentPayment } from '../rents/entities/rent-payment.entity';
 import { RentReminder } from '../rents/entities/rent-reminder.entity';
@@ -29,6 +30,7 @@ import { PersonalDataCollector } from './personal-data.collector';
       ApplicationDocument,
       Conversation,
       ChatMessage,
+      PushDevice,
     ]),
     TenantPortalModule,
   ],

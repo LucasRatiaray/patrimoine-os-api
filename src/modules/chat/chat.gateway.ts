@@ -14,6 +14,7 @@ import {
 import type { DefaultEventsMap, Namespace, Socket } from 'socket.io';
 import type { AuthenticatedUser } from '../auth/types/authenticated-user';
 import { UserRole } from '../users/entities/user.entity';
+import { PushNotificationService } from '../notifications/services/push-notification.service';
 import { ChatService } from './chat.service';
 import type { ChatMessageDto } from './dto/chat.dto';
 import { MAX_MESSAGE_LENGTH } from './entities/chat-message.entity';
@@ -54,6 +55,7 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection {
   constructor(
     private readonly jwt: JwtService,
     private readonly chat: ChatService,
+    private readonly push: PushNotificationService,
   ) {}
 
   /**
@@ -122,6 +124,17 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection {
 
   /** Pousse le message à tous les comptes de la conversation (expéditeur compris). */
   broadcast(message: ChatMessageDto, recipients: string[]): void {
+    // Notification sur le téléphone des destinataires (pas de l'expéditeur),
+    // y compris application fermée. Best-effort, sans attendre.
+    void this.push.notifyUsers(
+      recipients.filter((id) => id !== message.senderId),
+      {
+        title: `Nouveau message de ${message.senderName}`,
+        body: message.content,
+        data: { type: 'chat', conversationId: message.conversationId },
+      },
+    );
+
     if (!this.server) return;
     this.server.to(recipients.map(userRoom)).emit('message:new', message);
     this.logger.debug(

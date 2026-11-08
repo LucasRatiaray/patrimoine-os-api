@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, type FindOptionsWhere } from 'typeorm';
 import { MailService } from '../../../core/mail/mail.service';
+import { PushNotificationService } from '../../notifications/services/push-notification.service';
 import { err, ok, type Result } from '../../../shared/result';
 import { monthLabel, todayInParis } from '../../../shared/time/calendar';
 import type { ListRentsQueryDto, UpdateRentStatusDto } from '../dto/rent.dto';
@@ -14,6 +15,11 @@ import {
 import { RentScheduleService } from '../services/rent-schedule.service';
 
 export type RentNotFound = { code: 'RENT_NOT_FOUND' };
+const EUROS = new Intl.NumberFormat('fr-FR', {
+  style: 'currency',
+  currency: 'EUR',
+});
+
 export type CreateReminderError = RentNotFound | { code: 'RENT_NOT_OVERDUE' };
 export type ReminderNotFound = { code: 'REMINDER_NOT_FOUND' };
 
@@ -149,9 +155,10 @@ export class CreateReminderUseCase {
     private readonly reminders: Repository<RentReminder>,
     private readonly reader: RentReader,
     private readonly mail: MailService,
+    private readonly push: PushNotificationService,
   ) {}
 
-  /** Envoie la relance par e-mail au locataire et la trace. */
+  /** Envoie la relance au locataire (e-mail + notification) et la trace. */
   async execute(
     ownerId: string,
     rentId: string,
@@ -179,6 +186,18 @@ export class CreateReminderUseCase {
           formalNotice: type === ReminderType.FormalNotice,
         })
       : false;
+
+    if (tenant) {
+      const formal = type === ReminderType.FormalNotice;
+      const recipients = await this.push
+        .tenantAccountIds(tenant.id)
+        .catch(() => []);
+      void this.push.notifyUsers(recipients, {
+        title: formal ? 'Mise en demeure de payer' : 'Rappel de loyer',
+        body: `Le loyer de ${monthLabel(rent.periodStart)} (${EUROS.format(rent.amount)}) n’a pas encore été réglé.`,
+        data: { type: 'rent', rentId: rent.id },
+      });
+    }
 
     const reminder = await this.reminders.save(
       this.reminders.create({
