@@ -7,11 +7,13 @@ import {
   Index,
   JoinColumn,
   ManyToOne,
+  OneToMany,
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
 import { decimalTransformer } from '../../../core/database/transformers/decimal.transformer';
 import { User } from '../../users/entities/user.entity';
+import { PropertyFile } from './property-file.entity';
 
 /** Valeurs exposées telles quelles par l'API : c'est le contrat du front. */
 export enum PropertyStatus {
@@ -114,6 +116,10 @@ export class Property {
     transformer: decimalTransformer,
   })
   longitude!: number | null;
+
+  /** Photos et documents déposés (chargés à la demande). */
+  @OneToMany(() => PropertyFile, (file) => file.property)
+  files?: PropertyFile[];
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;

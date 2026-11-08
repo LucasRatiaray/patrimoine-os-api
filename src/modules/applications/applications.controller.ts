@@ -48,6 +48,7 @@ import {
   UpdateApplicationStatusUseCase,
   type DocumentsByCategory,
 } from './use-cases/applications.use-cases';
+import { GetListingPhotoUseCase } from '../properties/use-cases/property-files.use-cases';
 
 const APPLICATION_NOT_FOUND = 'Dossier de candidature introuvable.';
 
@@ -85,6 +86,7 @@ export class ApplicationsController {
     private readonly submitApplication: SubmitApplicationUseCase,
     private readonly updateStatus: UpdateApplicationStatusUseCase,
     private readonly getDocument: GetApplicationDocumentUseCase,
+    private readonly getListingPhoto: GetListingPhotoUseCase,
     private readonly storage: FileStorageService,
   ) {}
 
@@ -95,6 +97,31 @@ export class ApplicationsController {
   async listings(): Promise<ListingResponseDto[]> {
     const properties = await this.listListings.execute();
     return properties.map((p) => ListingResponseDto.fromEntity(p));
+  }
+
+  @Get('listings/:propertyId/photos/:fileId')
+  @Roles(UserRole.Tenant)
+  @Header('X-Content-Type-Options', 'nosniff')
+  @Header('Cache-Control', 'private, max-age=3600')
+  @ApiProduces('image/jpeg', 'image/png', 'image/webp')
+  @ApiOperation({ summary: 'Photo d’une annonce publiée' })
+  @ApiResponse({ status: 200, description: 'Contenu de la photo' })
+  @ApiResponse({ status: 404, description: 'Photo introuvable' })
+  async listingPhoto(
+    @Param('propertyId', ParseUUIDPipe) propertyId: string,
+    @Param('fileId', ParseUUIDPipe) fileId: string,
+  ): Promise<StreamableFile> {
+    const result = await this.getListingPhoto.execute(propertyId, fileId);
+    if (!result.ok) {
+      throw new NotFoundException('Photo introuvable.');
+    }
+
+    const photo = result.value;
+    return new StreamableFile(this.storage.open(photo.storageKey), {
+      type: photo.mimeType,
+      length: photo.sizeBytes,
+      disposition: `inline; filename*=UTF-8''${encodeURIComponent(photo.originalName)}`,
+    });
   }
 
   @Get('applications')

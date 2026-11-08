@@ -81,8 +81,8 @@ export class ListListingsUseCase {
   execute(): Promise<Property[]> {
     return this.properties.find({
       where: { listed: true, status: PropertyStatus.Vacant },
-      relations: { owner: true },
-      order: { createdAt: 'DESC' },
+      relations: { owner: true, files: true },
+      order: { createdAt: 'DESC', files: { createdAt: 'ASC' } },
     });
   }
 }
