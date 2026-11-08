@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { PrivacyModule } from '../privacy/privacy.module';
+import { AccountEraser } from './services/account-eraser.service';
 import { AuthController } from './controllers/auth.controller';
 import { UsersModule } from '../users/users.module';
 import { SignupUseCase } from './use-cases/signup.use-case';
@@ -29,7 +30,11 @@ import {
   DisableTwoFactorUseCase,
 } from './use-cases/two-factor.use-cases';
 import { ExportUserDataUseCase } from './use-cases/export-user-data.use-case';
-import { DeleteAccountUseCase } from './use-cases/delete-account.use-case';
+import {
+  ConfirmAccountDeletionUseCase,
+  DeleteAccountUseCase,
+  RequestAccountDeletionUseCase,
+} from './use-cases/delete-account.use-case';
 import { RequestMagicLinkUseCase } from './use-cases/request-magic-link.use-case';
 import { VerifyMagicLinkUseCase } from './use-cases/verify-magic-link.use-case';
 
@@ -60,6 +65,9 @@ import {
   providers: [
     SignupUseCase,
     LoginUseCase,
+    AccountEraser,
+    RequestAccountDeletionUseCase,
+    ConfirmAccountDeletionUseCase,
     GoogleOAuthClient,
     GoogleSignInUseCase,
     CompleteGoogleLoginUseCase,

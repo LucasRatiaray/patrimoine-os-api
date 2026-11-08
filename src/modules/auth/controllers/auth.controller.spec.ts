@@ -29,7 +29,11 @@ import {
   DisableTwoFactorUseCase,
 } from '../use-cases/two-factor.use-cases';
 import { ExportUserDataUseCase } from '../use-cases/export-user-data.use-case';
-import { DeleteAccountUseCase } from '../use-cases/delete-account.use-case';
+import {
+  ConfirmAccountDeletionUseCase,
+  DeleteAccountUseCase,
+  RequestAccountDeletionUseCase,
+} from '../use-cases/delete-account.use-case';
 import { RequestMagicLinkUseCase } from '../use-cases/request-magic-link.use-case';
 import { VerifyMagicLinkUseCase } from '../use-cases/verify-magic-link.use-case';
 
@@ -127,6 +131,14 @@ describe('AuthController', () => {
         {
           provide: DeleteAccountUseCase,
           useValue: deleteAccountUseCase,
+        },
+        {
+          provide: RequestAccountDeletionUseCase,
+          useValue: { execute: jest.fn() },
+        },
+        {
+          provide: ConfirmAccountDeletionUseCase,
+          useValue: { execute: jest.fn() },
         },
         {
           provide: RequestMagicLinkUseCase,
