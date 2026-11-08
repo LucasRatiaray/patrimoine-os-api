@@ -81,6 +81,7 @@ export class GoogleSignInUseCase {
             status: UserStatus.Active,
             emailVerifiedAt: new Date(),
             lastPasswordChangeAt: new Date(),
+            passwordSet: false,
             googleId: identity.sub,
           }),
         );
@@ -107,6 +108,7 @@ export class GoogleSignInUseCase {
           googleId: identity.sub,
           emailVerifiedAt: now,
           passwordHash: await this.unusablePassword(),
+          passwordSet: false,
           lastPasswordChangeAt: now,
         });
         await this.refreshTokens.update(

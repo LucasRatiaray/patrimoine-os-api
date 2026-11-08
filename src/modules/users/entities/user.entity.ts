@@ -38,6 +38,13 @@ export class User {
   })
   passwordHash!: string;
 
+  /**
+   * Faux si le compte n'a pas de mot de passe connu de son titulaire (créé
+   * avec Google, ou mot de passe invalidé) ; vrai dès qu'il en définit un.
+   */
+  @Column({ name: 'password_set', type: 'boolean', default: true })
+  passwordSet!: boolean;
+
   @Column({ name: 'first_name', type: 'varchar', length: 100 })
   firstName!: string;
 

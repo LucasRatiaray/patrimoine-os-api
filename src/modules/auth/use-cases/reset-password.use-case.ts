@@ -37,6 +37,7 @@ export class ResetPasswordUseCase {
 
     user.passwordHash = await this.passwordHasher.hash(newPassword);
     user.lastPasswordChangeAt = new Date();
+    user.passwordSet = true;
     user.failedLoginCount = 0;
     user.lockedUntil = null;
 
