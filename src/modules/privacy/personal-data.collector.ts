@@ -15,6 +15,7 @@ import { LeaseResponseDto } from '../leases/dto/lease-response.dto';
 import { Lease } from '../leases/entities/lease.entity';
 import { PushDevice } from '../notifications/entities/push-device.entity';
 import { PropertyResponseDto } from '../properties/dto/property-response.dto';
+import { PropertyComparison } from '../properties/entities/property-comparison.entity';
 import { PropertyFile } from '../properties/entities/property-file.entity';
 import { Property } from '../properties/entities/property.entity';
 import { ReminderResponseDto, RentResponseDto } from '../rents/dto/rent.dto';
@@ -37,7 +38,8 @@ export interface ConversationExport {
 export interface BusinessDataExport {
   /**
    * Biens du propriétaire, supprimés compris (`deletedAt`), avec leurs photos
-   * et documents (`files`, chemin de téléchargement dans `url`).
+   * et documents (`files`, chemin de téléchargement dans `url`) et leurs
+   * comparatifs avant/après (`comparisons`).
    */
   properties: (PropertyResponseDto & { deletedAt: string | null })[];
   /**
@@ -108,6 +110,8 @@ export class PersonalDataCollector {
     private readonly devices: Repository<PushDevice>,
     @InjectRepository(PropertyFile)
     private readonly propertyFiles: Repository<PropertyFile>,
+    @InjectRepository(PropertyComparison)
+    private readonly comparisons: Repository<PropertyComparison>,
     private readonly accounts: TenantAccountResolver,
   ) {}
 
@@ -135,34 +139,44 @@ export class PersonalDataCollector {
   }
 
   /**
-   * Fichiers déposés qui disparaissent avec le compte : photos et documents
-   * des biens et pièces jointes des incidents du propriétaire, justificatifs
+   * Fichiers déposés qui disparaissent avec le compte : photos, documents et
+   * comparatifs des biens et pièces jointes des incidents du propriétaire, justificatifs
    * des dossiers reçus (comme propriétaire) ou déposés (comme candidat).
    */
   async storageKeysToErase(userId: string): Promise<string[]> {
-    const [propertyFiles, attachments, documents] = await Promise.all([
-      this.propertyFiles
-        .createQueryBuilder('f')
-        .innerJoin('f.property', 'p')
-        .withDeleted()
-        .where('p.owner_id = :userId', { userId })
-        .getMany(),
-      this.attachments
-        .createQueryBuilder('a')
-        .innerJoin('a.incident', 'i')
-        .where('i.owner_id = :userId', { userId })
-        .getMany(),
-      this.documents
-        .createQueryBuilder('d')
-        .innerJoin('d.application', 'app')
-        .where('app.owner_id = :userId OR app.applicant_id = :userId', {
-          userId,
-        })
-        .getMany(),
-    ]);
-    return [...propertyFiles, ...attachments, ...documents].map(
-      (f) => f.storageKey,
-    );
+    const [propertyFiles, comparisons, attachments, documents] =
+      await Promise.all([
+        this.propertyFiles
+          .createQueryBuilder('f')
+          .innerJoin('f.property', 'p')
+          .withDeleted()
+          .where('p.owner_id = :userId', { userId })
+          .getMany(),
+        this.comparisons
+          .createQueryBuilder('c')
+          .innerJoin('c.property', 'p')
+          .withDeleted()
+          .where('p.owner_id = :userId', { userId })
+          .getMany(),
+        this.attachments
+          .createQueryBuilder('a')
+          .innerJoin('a.incident', 'i')
+          .where('i.owner_id = :userId', { userId })
+          .getMany(),
+        this.documents
+          .createQueryBuilder('d')
+          .innerJoin('d.application', 'app')
+          .where('app.owner_id = :userId OR app.applicant_id = :userId', {
+            userId,
+          })
+          .getMany(),
+      ]);
+    return [
+      ...[...propertyFiles, ...attachments, ...documents].map(
+        (f) => f.storageKey,
+      ),
+      ...comparisons.flatMap((c) => c.storageKeys()),
+    ];
   }
 
   // --- propriétaire ---
@@ -182,9 +196,13 @@ export class PersonalDataCollector {
     ] = await Promise.all([
       this.properties.find({
         where: { ownerId },
-        relations: { files: true },
+        relations: { files: true, comparisons: true },
         withDeleted: true,
-        order: { createdAt: 'ASC', files: { createdAt: 'ASC' } },
+        order: {
+          createdAt: 'ASC',
+          files: { createdAt: 'ASC' },
+          comparisons: { createdAt: 'ASC' },
+        },
       }),
       this.tenants.find({
         where: { ownerId },

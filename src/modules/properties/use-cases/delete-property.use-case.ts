@@ -4,6 +4,7 @@ import { IsNull, Repository } from 'typeorm';
 import { FileStorageService } from '../../../core/storage/file-storage.service';
 import { err, ok, type Result } from '../../../shared/result';
 import { Lease } from '../../leases/entities/lease.entity';
+import { PropertyComparison } from '../entities/property-comparison.entity';
 import { PropertyFile } from '../entities/property-file.entity';
 import { Property } from '../entities/property.entity';
 import type { PropertyNotFound } from './get-property.use-case';
@@ -20,14 +21,16 @@ export class DeletePropertyUseCase {
     private readonly leases: Repository<Lease>,
     @InjectRepository(PropertyFile)
     private readonly files: Repository<PropertyFile>,
+    @InjectRepository(PropertyComparison)
+    private readonly comparisons: Repository<PropertyComparison>,
     private readonly storage: FileStorageService,
   ) {}
 
   /**
    * Suppression logique, refusée tant qu'un bail est en cours : les baux et
    * quittances rattachés au bien doivent rester consultables (obligations
-   * comptables du bailleur). Les photos et documents déposés, eux, n'ont
-   * plus d'usage : ils sont effacés avec le bien.
+   * comptables du bailleur). Les photos, documents et comparatifs déposés,
+   * eux, n'ont plus d'usage : ils sont effacés avec le bien.
    */
   async execute(
     ownerId: string,
@@ -49,11 +52,21 @@ export class DeletePropertyUseCase {
       return err({ code: 'PROPERTY_NOT_FOUND' });
     }
 
-    const files = await this.files.find({ where: { propertyId } });
+    const [files, comparisons] = await Promise.all([
+      this.files.find({ where: { propertyId } }),
+      this.comparisons.find({ where: { propertyId } }),
+    ]);
     if (files.length > 0) {
       await this.files.delete({ propertyId });
-      await Promise.all(files.map((f) => this.storage.remove(f.storageKey)));
     }
+    if (comparisons.length > 0) {
+      await this.comparisons.delete({ propertyId });
+    }
+    const keys = [
+      ...files.map((f) => f.storageKey),
+      ...comparisons.flatMap((c) => c.storageKeys()),
+    ];
+    await Promise.all(keys.map((key) => this.storage.remove(key)));
     return ok(undefined);
   }
 }
