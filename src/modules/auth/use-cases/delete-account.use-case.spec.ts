@@ -43,6 +43,10 @@ describe('DeleteAccountUseCase', () => {
     const result = await useCase.execute('user-1', 'Password!123');
 
     expect(result.ok).toBe(true);
+    expect(passwordHasher.verify).toHaveBeenCalledWith(
+      'hashed-secret',
+      'Password!123',
+    );
     expect(refreshTokens.delete).toHaveBeenCalledWith({ userId: 'user-1' });
     expect(users.delete).toHaveBeenCalledWith('user-1');
   });

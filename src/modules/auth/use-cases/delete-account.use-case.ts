@@ -33,9 +33,10 @@ export class DeleteAccountUseCase {
       return err({ code: 'USER_NOT_FOUND' });
     }
 
+    // verify(hash, clair) : l'ordre inverse faisait échouer argon2 (500).
     const isValidPassword = await this.passwordHasher.verify(
-      passwordAttempt,
       user.passwordHash,
+      passwordAttempt,
     );
 
     if (!isValidPassword) {
