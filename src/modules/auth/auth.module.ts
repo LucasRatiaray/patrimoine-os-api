@@ -32,9 +32,12 @@ import { DeleteAccountUseCase } from './use-cases/delete-account.use-case';
 import { RequestMagicLinkUseCase } from './use-cases/request-magic-link.use-case';
 import { VerifyMagicLinkUseCase } from './use-cases/verify-magic-link.use-case';
 
+import { PrivacyModule } from '../privacy/privacy.module';
+
 @Module({
   imports: [
     UsersModule,
+    PrivacyModule,
     TypeOrmModule.forFeature([RefreshToken]),
     JwtModule.registerAsync({
       imports: [ConfigModule],

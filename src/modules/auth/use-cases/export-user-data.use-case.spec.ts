@@ -1,14 +1,22 @@
 import { Repository } from 'typeorm';
 import { User, UserRole, UserStatus } from '../../users/entities/user.entity';
+import type { PersonalDataCollector } from '../../privacy/personal-data.collector';
 import { ExportUserDataUseCase } from './export-user-data.use-case';
 
 describe('ExportUserDataUseCase', () => {
   let useCase: ExportUserDataUseCase;
   let users: { findOne: jest.Mock };
+  let businessData: { collect: jest.Mock };
 
   beforeEach(() => {
     users = { findOne: jest.fn() };
-    useCase = new ExportUserDataUseCase(users as unknown as Repository<User>);
+    businessData = {
+      collect: jest.fn().mockResolvedValue({ properties: [], leases: [] }),
+    };
+    useCase = new ExportUserDataUseCase(
+      users as unknown as Repository<User>,
+      businessData as unknown as PersonalDataCollector,
+    );
   });
 
   it('retourne les données personnelles de l’utilisateur pour la portabilité RGPD', async () => {
@@ -38,6 +46,8 @@ describe('ExportUserDataUseCase', () => {
     if (result.ok) {
       expect(result.value.user.email).toBe('jean.dupont@example.com');
       expect(result.value.rgpdNotice).toContain('Article 20');
+      expect(businessData.collect).toHaveBeenCalledWith(mockUser);
+      expect(result.value.businessData).toEqual({ properties: [], leases: [] });
       expect(result.value.securityAndPrivacyAudit.rights.erasure).toContain(
         'Article 17',
       );

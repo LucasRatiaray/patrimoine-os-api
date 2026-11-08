@@ -3,6 +3,10 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { User } from '../../users/entities/user.entity';
 import { ok, err, type Result } from '../../../shared/result';
+import {
+  PersonalDataCollector,
+  type BusinessDataExport,
+} from '../../privacy/personal-data.collector';
 
 export type ExportUserDataError = { code: 'USER_NOT_FOUND' };
 
@@ -25,6 +29,11 @@ export interface UserDataExport {
     createdAt: string;
     updatedAt: string;
   };
+  /**
+   * Données métier liées au compte (biens, baux, loyers, incidents,
+   * candidatures, messages), dans le format des réponses de l'API.
+   */
+  businessData: BusinessDataExport;
   securityAndPrivacyAudit: {
     failedLoginCount: number;
     lockedUntil: string | null;
@@ -43,6 +52,7 @@ export class ExportUserDataUseCase {
   constructor(
     @InjectRepository(User)
     private readonly users: Repository<User>,
+    private readonly businessData: PersonalDataCollector,
   ) {}
 
   async execute(
@@ -56,7 +66,7 @@ export class ExportUserDataUseCase {
     const exportData: UserDataExport = {
       exportDate: new Date().toISOString(),
       rgpdNotice:
-        "Export de données à caractère personnel conformément à l'Article 20 du Règlement Général sur la Protection des Données (RGPD - Droit à la portabilité).",
+        "Export de données à caractère personnel conformément à l'Article 20 du Règlement Général sur la Protection des Données (RGPD - Droit à la portabilité). Les fichiers déposés (photos, justificatifs) sont listés avec leur chemin de téléchargement (champ `url`, relatif à /api/v1, accessible avec votre session).",
       user: {
         id: user.id,
         email: user.email,
@@ -73,6 +83,7 @@ export class ExportUserDataUseCase {
         createdAt: user.createdAt.toISOString(),
         updatedAt: user.updatedAt.toISOString(),
       },
+      businessData: await this.businessData.collect(user),
       securityAndPrivacyAudit: {
         failedLoginCount: user.failedLoginCount,
         lockedUntil: user.lockedUntil?.toISOString() ?? null,
