@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsString, MinLength } from 'class-validator';
+import { IsNotEmpty, IsString, MinLength } from 'class-validator';
 
 export class DeleteAccountDto {
   @ApiProperty({
@@ -10,4 +10,13 @@ export class DeleteAccountDto {
   @IsString()
   @MinLength(1)
   password!: string;
+}
+
+export class ConfirmAccountDeletionDto {
+  @ApiProperty({
+    description: 'Jeton reçu dans le lien de confirmation par e-mail',
+  })
+  @IsString()
+  @IsNotEmpty()
+  token!: string;
 }

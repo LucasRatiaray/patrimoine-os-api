@@ -64,12 +64,16 @@ import {
   EnableTwoFactorUseCase,
   DisableTwoFactorUseCase,
 } from '../use-cases/two-factor.use-cases';
-import { DeleteAccountDto } from '../dto/rgpd.dto';
+import { ConfirmAccountDeletionDto, DeleteAccountDto } from '../dto/rgpd.dto';
 import {
   ExportUserDataUseCase,
   type UserDataExport,
 } from '../use-cases/export-user-data.use-case';
-import { DeleteAccountUseCase } from '../use-cases/delete-account.use-case';
+import {
+  ConfirmAccountDeletionUseCase,
+  DeleteAccountUseCase,
+  RequestAccountDeletionUseCase,
+} from '../use-cases/delete-account.use-case';
 import { RequestMagicLinkDto, VerifyMagicLinkDto } from '../dto/magic-link.dto';
 import { RequestMagicLinkUseCase } from '../use-cases/request-magic-link.use-case';
 import { VerifyMagicLinkUseCase } from '../use-cases/verify-magic-link.use-case';
@@ -96,6 +100,8 @@ export class AuthController {
     private readonly disableTwoFactorUseCase: DisableTwoFactorUseCase,
     private readonly exportUserDataUseCase: ExportUserDataUseCase,
     private readonly deleteAccountUseCase: DeleteAccountUseCase,
+    private readonly requestAccountDeletionUseCase: RequestAccountDeletionUseCase,
+    private readonly confirmAccountDeletionUseCase: ConfirmAccountDeletionUseCase,
     private readonly requestMagicLinkUseCase: RequestMagicLinkUseCase,
     private readonly verifyMagicLinkUseCase: VerifyMagicLinkUseCase,
     private readonly config: ConfigService<Env, true>,
@@ -449,6 +455,13 @@ export class AuthController {
           'Mot de passe incorrect. Impossible de supprimer le compte.',
         );
       }
+      if (result.error.code === 'PASSWORD_NOT_SET') {
+        throw new BadRequestException({
+          code: 'PASSWORD_NOT_SET',
+          message:
+            'Ce compte n’a pas de mot de passe : confirmez la suppression avec le lien envoyé par e-mail.',
+        });
+      }
       throw new UnauthorizedException('Utilisateur introuvable.');
     }
 
@@ -457,6 +470,65 @@ export class AuthController {
       clearRefreshCookieOptions(this.isProduction()),
     );
 
+    return {
+      message:
+        'Votre compte et toutes vos données personnelles associées ont été définitivement supprimés conformément à l’Article 17 du RGPD.',
+    };
+  }
+
+  @Post('me/delete-account/request-email')
+  @ApiBearerAuth()
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { ttl: ONE_MINUTE, limit: 3 } })
+  @ApiOperation({
+    summary:
+      'Recevoir par e-mail un lien de confirmation de suppression (comptes sans mot de passe, ou au choix)',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Lien envoyé à l’adresse du compte',
+  })
+  async requestAccountDeletion(
+    @CurrentUser() current: AuthenticatedUser,
+  ): Promise<{ message: string }> {
+    const result = await this.requestAccountDeletionUseCase.execute(current.id);
+    if (!result.ok) {
+      throw new UnauthorizedException('Utilisateur introuvable.');
+    }
+    return {
+      message:
+        'Un lien de confirmation, valable 30 minutes, vient d’être envoyé à l’adresse de votre compte.',
+    };
+  }
+
+  @Public()
+  @Post('delete-account/confirm')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { ttl: ONE_MINUTE, limit: 10 } })
+  @ApiOperation({
+    summary:
+      'Confirmer la suppression avec le lien reçu par e-mail (Art. 17 RGPD)',
+  })
+  @ApiResponse({ status: 200, description: 'Compte supprimé définitivement' })
+  @ApiResponse({
+    status: 400,
+    description: 'Lien invalide, expiré ou déjà utilisé',
+  })
+  async confirmAccountDeletion(
+    @Body() dto: ConfirmAccountDeletionDto,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<{ message: string }> {
+    const result = await this.confirmAccountDeletionUseCase.execute(dto.token);
+    if (!result.ok) {
+      throw new BadRequestException(
+        'Ce lien de suppression est invalide, a expiré ou a déjà été utilisé.',
+      );
+    }
+
+    response.clearCookie(
+      REFRESH_COOKIE_NAME,
+      clearRefreshCookieOptions(this.isProduction()),
+    );
     return {
       message:
         'Votre compte et toutes vos données personnelles associées ont été définitivement supprimés conformément à l’Article 17 du RGPD.',

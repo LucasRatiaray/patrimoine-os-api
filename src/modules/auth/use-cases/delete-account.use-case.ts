@@ -1,26 +1,31 @@
 import { Injectable } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { User } from '../../users/entities/user.entity';
-import { RefreshToken } from '../entities/refresh-token.entity';
-import { PasswordHasherService } from '../services/password-hasher.service';
+import { MailService } from '../../../core/mail/mail.service';
 import { ok, err, type Result } from '../../../shared/result';
-import { FileStorageService } from '../../../core/storage/file-storage.service';
-import { PersonalDataCollector } from '../../privacy/personal-data.collector';
+import { User } from '../../users/entities/user.entity';
+import { AccountEraser } from '../services/account-eraser.service';
+import { PasswordHasherService } from '../services/password-hasher.service';
 
 export type DeleteAccountError =
-  { code: 'USER_NOT_FOUND' } | { code: 'INVALID_PASSWORD' };
+  | { code: 'USER_NOT_FOUND' }
+  | { code: 'INVALID_PASSWORD' }
+  | { code: 'PASSWORD_NOT_SET' };
 
+export type ConfirmAccountDeletionError = { code: 'INVALID_OR_EXPIRED_TOKEN' };
+
+const DELETION_PURPOSE = 'account_deletion';
+const DELETION_LINK_TTL = '30m';
+
+/** Suppression confirmée par le mot de passe du compte. */
 @Injectable()
 export class DeleteAccountUseCase {
   constructor(
     @InjectRepository(User)
     private readonly users: Repository<User>,
-    @InjectRepository(RefreshToken)
-    private readonly refreshTokens: Repository<RefreshToken>,
     private readonly passwordHasher: PasswordHasherService,
-    private readonly personalData: PersonalDataCollector,
-    private readonly storage: FileStorageService,
+    private readonly eraser: AccountEraser,
   ) {}
 
   async execute(
@@ -37,6 +42,11 @@ export class DeleteAccountUseCase {
       return err({ code: 'USER_NOT_FOUND' });
     }
 
+    // Compte sans mot de passe connu (créé avec Google) : confirmation par e-mail.
+    if (!user.passwordSet) {
+      return err({ code: 'PASSWORD_NOT_SET' });
+    }
+
     // verify(hash, clair) : l'ordre inverse faisait échouer argon2 (500).
     const isValidPassword = await this.passwordHasher.verify(
       user.passwordHash,
@@ -47,18 +57,72 @@ export class DeleteAccountUseCase {
       return err({ code: 'INVALID_PASSWORD' });
     }
 
-    // Revoke and delete all active refresh tokens for the user
-    await this.refreshTokens.delete({ userId });
+    await this.eraser.erase(userId);
+    return ok(undefined);
+  }
+}
 
-    // Les lignes partent en cascade avec le compte, pas les fichiers :
-    // on relève leurs clés avant l'effacement.
-    const files = await this.personalData.storageKeysToErase(userId);
+/**
+ * Suppression sans mot de passe : un lien signé, valable 30 minutes, est
+ * envoyé à l'adresse du compte. Le recevoir prouve l'accès à la boîte mail,
+ * comme pour la réinitialisation du mot de passe.
+ */
+@Injectable()
+export class RequestAccountDeletionUseCase {
+  constructor(
+    @InjectRepository(User)
+    private readonly users: Repository<User>,
+    private readonly jwt: JwtService,
+    private readonly mail: MailService,
+  ) {}
 
-    // Delete user completely (Right to erasure - Art. 17 RGPD)
-    await this.users.delete(userId);
+  async execute(
+    userId: string,
+  ): Promise<Result<void, { code: 'USER_NOT_FOUND' }>> {
+    const user = await this.users.findOne({ where: { id: userId } });
+    if (!user) {
+      return err({ code: 'USER_NOT_FOUND' });
+    }
 
-    await Promise.all(files.map((key) => this.storage.remove(key)));
+    const token = await this.jwt.signAsync(
+      { sub: user.id, email: user.email, purpose: DELETION_PURPOSE },
+      { expiresIn: DELETION_LINK_TTL },
+    );
+    await this.mail.sendAccountDeletionEmail(user.email, user.firstName, token);
+    return ok(undefined);
+  }
+}
 
+/** Confirmation depuis le lien reçu par e-mail. */
+@Injectable()
+export class ConfirmAccountDeletionUseCase {
+  constructor(
+    @InjectRepository(User)
+    private readonly users: Repository<User>,
+    private readonly jwt: JwtService,
+    private readonly eraser: AccountEraser,
+  ) {}
+
+  async execute(
+    token: string,
+  ): Promise<Result<void, ConfirmAccountDeletionError>> {
+    let payload: { sub: string; email: string; purpose: string };
+    try {
+      payload = await this.jwt.verifyAsync(token);
+    } catch {
+      return err({ code: 'INVALID_OR_EXPIRED_TOKEN' });
+    }
+    if (payload.purpose !== DELETION_PURPOSE) {
+      return err({ code: 'INVALID_OR_EXPIRED_TOKEN' });
+    }
+
+    // Lien déjà utilisé (compte disparu) ou adresse changée depuis l'envoi.
+    const user = await this.users.findOne({ where: { id: payload.sub } });
+    if (!user || user.email !== payload.email) {
+      return err({ code: 'INVALID_OR_EXPIRED_TOKEN' });
+    }
+
+    await this.eraser.erase(user.id);
     return ok(undefined);
   }
 }

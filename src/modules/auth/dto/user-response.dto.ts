@@ -23,6 +23,13 @@ export class UserResponseDto {
   @ApiProperty({ type: Boolean })
   twoFactorEnabled!: boolean;
 
+  @ApiProperty({
+    type: Boolean,
+    description:
+      'Faux pour un compte sans mot de passe (créé avec Google) : la suppression se confirme par e-mail.',
+  })
+  hasPassword!: boolean;
+
   static fromEntity(user: User): UserResponseDto {
     return {
       id: user.id,
@@ -32,6 +39,7 @@ export class UserResponseDto {
       role: user.role,
       emailVerifiedAt: user.emailVerifiedAt,
       twoFactorEnabled: user.twoFactorEnabled ?? false,
+      hasPassword: user.passwordSet ?? true,
     };
   }
 }

@@ -144,6 +144,45 @@ export class MailService {
     }
   }
 
+  async sendAccountDeletionEmail(
+    to: string,
+    firstName: string,
+    token: string,
+  ): Promise<boolean> {
+    const url = `${this.frontendUrl}/delete-account?token=${encodeURIComponent(token)}`;
+    const html = `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 8px;">
+        <h2 style="color: #dc2626; margin-top: 0;">Confirmer la suppression de votre compte</h2>
+        <p>Bonjour ${escapeHtml(firstName)},</p>
+        <p>Vous avez demandé la suppression définitive de votre compte <strong>PatrimoineOS</strong> et des données qui y sont rattachées (Article 17 du RGPD).</p>
+        <p>Le lien ci-dessous ouvre une page de confirmation : rien n'est supprimé tant que vous ne confirmez pas.</p>
+        <div style="text-align: center; margin: 32px 0;">
+          <a href="${url}" style="background-color: #dc2626; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">
+            Confirmer la suppression
+          </a>
+        </div>
+        <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 24px 0;" />
+        <p style="color: #9ca3af; font-size: 12px;">Ce lien est valable 30 minutes. Si vous n'êtes pas à l'origine de cette demande, ignorez cet e-mail : votre compte reste actif.</p>
+      </div>
+    `;
+
+    try {
+      await this.transporter.sendMail({
+        from: this.from,
+        to,
+        subject: 'Confirmer la suppression de votre compte — PatrimoineOS',
+        html,
+      });
+      this.logger.log(`Account deletion email sent to ${to}`);
+      return true;
+    } catch (error) {
+      this.logger.error(
+        `Failed to send account deletion email to ${to}: ${String(error)}`,
+      );
+      return false;
+    }
+  }
+
   async sendRentReminderEmail(
     to: string,
     reminder: {
