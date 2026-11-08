@@ -16,6 +16,7 @@ import { ChatModule } from './modules/chat/chat.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { IncidentsModule } from './modules/incidents/incidents.module';
 import { LeasesModule } from './modules/leases/leases.module';
+import { NotificationsModule } from './modules/notifications/notifications.module';
 import { PropertiesModule } from './modules/properties/properties.module';
 import { RentsModule } from './modules/rents/rents.module';
 import { TenantPortalModule } from './modules/tenant-portal/tenant-portal.module';
@@ -48,6 +49,7 @@ import { TenantsModule } from './modules/tenants/tenants.module';
     IncidentsModule,
     ApplicationsModule,
     ChatModule,
+    NotificationsModule,
   ],
   controllers: [],
   providers: [

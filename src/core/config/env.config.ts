@@ -45,6 +45,10 @@ const envSchema = z.object({
     .default('https://www.googleapis.com/oauth2/v3/certs'),
   GOOGLE_ISSUER: z.string().default('https://accounts.google.com'),
 
+  // Notifications push (service Expo) : jeton facultatif, requis seulement si
+  // la « sécurité renforcée des notifications » est activée sur le projet Expo.
+  EXPO_ACCESS_TOKEN: z.string().optional(),
+
   // Fichiers déposés (photos, documents)
   UPLOAD_DIR: z.string().min(1).default('storage/uploads'),
 });
