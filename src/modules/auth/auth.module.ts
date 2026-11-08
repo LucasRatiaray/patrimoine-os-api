@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { PrivacyModule } from '../privacy/privacy.module';
 import { AuthController } from './controllers/auth.controller';
 import { UsersModule } from '../users/users.module';
 import { SignupUseCase } from './use-cases/signup.use-case';
@@ -42,6 +43,7 @@ import {
 @Module({
   imports: [
     UsersModule,
+    PrivacyModule,
     TypeOrmModule.forFeature([RefreshToken]),
     JwtModule.registerAsync({
       imports: [ConfigModule],
