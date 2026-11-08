@@ -13,6 +13,7 @@ import { IncidentAttachment } from '../incidents/entities/incident-attachment.en
 import { Incident } from '../incidents/entities/incident.entity';
 import { LeaseResponseDto } from '../leases/dto/lease-response.dto';
 import { Lease } from '../leases/entities/lease.entity';
+import { PushDevice } from '../notifications/entities/push-device.entity';
 import { PropertyResponseDto } from '../properties/dto/property-response.dto';
 import { Property } from '../properties/entities/property.entity';
 import { ReminderResponseDto, RentResponseDto } from '../rents/dto/rent.dto';
@@ -48,6 +49,14 @@ export interface BusinessDataExport {
   /** Propriétaire : dossiers reçus. Locataire : dossiers déposés. */
   applications: ApplicationResponseDto[];
   conversations: ConversationExport[];
+  /** Téléphones qui reçoivent les notifications push du compte. */
+  pushDevices: PushDeviceExport[];
+}
+
+export interface PushDeviceExport {
+  platform: string;
+  registeredAt: string;
+  updatedAt: string;
 }
 
 const emptyExport = (): BusinessDataExport => ({
@@ -59,6 +68,7 @@ const emptyExport = (): BusinessDataExport => ({
   incidents: [],
   applications: [],
   conversations: [],
+  pushDevices: [],
 });
 
 /**
@@ -90,13 +100,32 @@ export class PersonalDataCollector {
     private readonly conversations: Repository<Conversation>,
     @InjectRepository(ChatMessage)
     private readonly messages: Repository<ChatMessage>,
+    @InjectRepository(PushDevice)
+    private readonly devices: Repository<PushDevice>,
     private readonly accounts: TenantAccountResolver,
   ) {}
 
   async collect(user: User): Promise<BusinessDataExport> {
-    if (user.role === UserRole.Owner) return this.collectForOwner(user.id);
-    if (user.role === UserRole.Tenant) return this.collectForTenant(user.id);
-    return emptyExport();
+    const data =
+      user.role === UserRole.Owner
+        ? await this.collectForOwner(user.id)
+        : user.role === UserRole.Tenant
+          ? await this.collectForTenant(user.id)
+          : emptyExport();
+    return { ...data, pushDevices: await this.pushDevicesOf(user.id) };
+  }
+
+  /** Le jeton lui-même n'est pas exporté : il ne sert qu'au service d'envoi. */
+  private async pushDevicesOf(userId: string): Promise<PushDeviceExport[]> {
+    const devices = await this.devices.find({
+      where: { userId },
+      order: { createdAt: 'ASC' },
+    });
+    return devices.map((d) => ({
+      platform: d.platform,
+      registeredAt: d.createdAt.toISOString(),
+      updatedAt: d.updatedAt.toISOString(),
+    }));
   }
 
   /**
@@ -124,7 +153,9 @@ export class PersonalDataCollector {
 
   // --- propriétaire ---
 
-  private async collectForOwner(ownerId: string): Promise<BusinessDataExport> {
+  private async collectForOwner(
+    ownerId: string,
+  ): Promise<Omit<BusinessDataExport, 'pushDevices'>> {
     const today = todayInParis();
     const [
       properties,
@@ -201,7 +232,9 @@ export class PersonalDataCollector {
 
   // --- locataire ---
 
-  private async collectForTenant(userId: string): Promise<BusinessDataExport> {
+  private async collectForTenant(
+    userId: string,
+  ): Promise<Omit<BusinessDataExport, 'pushDevices'>> {
     const today = todayInParis();
     const account = await this.accounts.resolve(userId);
     const tenantRecords = account?.tenants ?? [];
