@@ -1,6 +1,10 @@
 import type { Repository } from 'typeorm';
 import type { Tenant } from '../../tenants/entities/tenant.entity';
 import type { User } from '../../users/entities/user.entity';
+import {
+  NotificationType,
+  type Notification,
+} from '../entities/notification.entity';
 import type { PushDevice } from '../entities/push-device.entity';
 import type {
   ExpoPushClient,
@@ -26,6 +30,7 @@ describe('PushNotificationService', () => {
   };
   let users: { find: jest.Mock };
   let tenants: { findOne: jest.Mock };
+  let notifications: { insert: jest.Mock };
   let expo: { send: jest.Mock<Promise<ExpoPushTicket[]>, [ExpoPushMessage[]]> };
   let service: PushNotificationService;
 
@@ -39,6 +44,7 @@ describe('PushNotificationService', () => {
     };
     users = { find: jest.fn() };
     tenants = { findOne: jest.fn() };
+    notifications = { insert: jest.fn().mockResolvedValue({}) };
     expo = {
       send: jest
         .fn<Promise<ExpoPushTicket[]>, [ExpoPushMessage[]]>()
@@ -51,6 +57,7 @@ describe('PushNotificationService', () => {
       devices as unknown as Repository<PushDevice>,
       users as unknown as Repository<User>,
       tenants as unknown as Repository<Tenant>,
+      notifications as unknown as Repository<Notification>,
       expo as unknown as ExpoPushClient,
     );
   });
@@ -134,6 +141,41 @@ describe('PushNotificationService', () => {
 
     await expect(service.tenantAccountIds('absent')).resolves.toEqual([]);
     expect(users.find).not.toHaveBeenCalled();
+  });
+  it('n’enregistre pas les messages dans la cloche', async () => {
+    await service.notifyUsers(['u1'], payload);
+
+    expect(notifications.insert).not.toHaveBeenCalled();
+  });
+
+  it('enregistre un incident dans la cloche de chaque destinataire', async () => {
+    await service.notifyUsers(['u1', 'u1', 'u2'], {
+      title: 'Nouvel incident : Fuite',
+      body: 'Chloé Bernard · Studio',
+      data: { type: 'incident', incidentId: 'i1' },
+    });
+
+    expect(notifications.insert).toHaveBeenCalledWith([
+      expect.objectContaining({
+        userId: 'u1',
+        type: NotificationType.Incident,
+        target: { incidentId: 'i1' },
+      }),
+      expect.objectContaining({ userId: 'u2' }),
+    ]);
+    expect(expo.send).toHaveBeenCalled();
+  });
+
+  it('envoie quand même au téléphone si l’enregistrement échoue', async () => {
+    notifications.insert.mockRejectedValue(new Error('base indisponible'));
+
+    await service.notifyUsers(['u1'], {
+      title: 'Rappel de loyer',
+      body: 'Le loyer de Décembre 2026 n’a pas encore été réglé.',
+      data: { type: 'rent', rentId: 'r1' },
+    });
+
+    expect(expo.send).toHaveBeenCalled();
   });
 });
 

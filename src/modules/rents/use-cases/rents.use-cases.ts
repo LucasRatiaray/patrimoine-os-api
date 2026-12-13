@@ -30,6 +30,12 @@ const WITH_LEASE_PARTIES = {
 const DEFAULT_PAYMENT_METHOD = 'Virement bancaire';
 
 /** Lecture d'une échéance du propriétaire avec bien et locataire. */
+/** « de décembre 2026 », « d’octobre 2026 » : élision devant une voyelle. */
+function ofMonth(periodStart: string): string {
+  const month = monthLabel(periodStart).toLowerCase();
+  return /^[aeiouyé]/.test(month) ? `d’${month}` : `de ${month}`;
+}
+
 @Injectable()
 export class RentReader {
   constructor(
@@ -194,7 +200,7 @@ export class CreateReminderUseCase {
         .catch(() => []);
       void this.push.notifyUsers(recipients, {
         title: formal ? 'Mise en demeure de payer' : 'Rappel de loyer',
-        body: `Le loyer de ${monthLabel(rent.periodStart)} (${EUROS.format(rent.amount)}) n’a pas encore été réglé.`,
+        body: `Le loyer ${ofMonth(rent.periodStart)} (${EUROS.format(rent.amount)}) n’a pas encore été réglé.`,
         data: { type: 'rent', rentId: rent.id },
       });
     }

@@ -3,6 +3,10 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, IsNull, Not, Repository } from 'typeorm';
 import { Tenant } from '../../tenants/entities/tenant.entity';
 import { User, UserRole } from '../../users/entities/user.entity';
+import {
+  Notification,
+  NotificationType,
+} from '../entities/notification.entity';
 import { PushDevice } from '../entities/push-device.entity';
 import {
   EXPO_BATCH_SIZE,
@@ -17,7 +21,18 @@ export type PushPayload = {
   data: { type: 'chat' | 'incident' | 'rent'; [key: string]: string };
 };
 
+/** Notification enregistrée pour la cloche de l'application. */
+export type InAppPayload = {
+  type: NotificationType;
+  title: string;
+  body: string;
+  /** Identifiants de l'élément à ouvrir (incident, loyer, candidature…). */
+  target: Record<string, string>;
+};
+
 const BODY_MAX_LENGTH = 140;
+const IN_APP_TITLE_MAX_LENGTH = 200;
+const IN_APP_BODY_MAX_LENGTH = 500;
 
 export function truncate(text: string, max = BODY_MAX_LENGTH): string {
   const clean = text.replace(/\s+/g, ' ').trim();
@@ -25,9 +40,11 @@ export function truncate(text: string, max = BODY_MAX_LENGTH): string {
 }
 
 /**
- * Envoie des notifications aux appareils des comptes concernés. Toujours
- * best-effort : une notification non délivrée ne doit jamais faire échouer
- * l'action métier qui l'a déclenchée (message, incident, relance).
+ * Envoie des notifications aux appareils des comptes concernés et les
+ * enregistre pour la cloche de l'application (sauf les messages, qui ont
+ * leur propre compteur). Toujours best-effort : une notification non
+ * délivrée ne doit jamais faire échouer l'action métier qui l'a déclenchée
+ * (message, incident, relance).
  */
 @Injectable()
 export class PushNotificationService {
@@ -40,14 +57,29 @@ export class PushNotificationService {
     private readonly users: Repository<User>,
     @InjectRepository(Tenant)
     private readonly tenants: Repository<Tenant>,
+    @InjectRepository(Notification)
+    private readonly notifications: Repository<Notification>,
     private readonly expo: ExpoPushClient,
   ) {}
 
   async notifyUsers(userIds: string[], payload: PushPayload): Promise<void> {
-    try {
-      const unique = [...new Set(userIds)];
-      if (unique.length === 0) return;
+    const unique = [...new Set(userIds)];
+    if (unique.length === 0) return;
 
+    const { type, ...target } = payload.data;
+    if (type !== 'chat') {
+      await this.notifyInApp(unique, {
+        type:
+          type === 'incident'
+            ? NotificationType.Incident
+            : NotificationType.Rent,
+        title: payload.title,
+        body: payload.body,
+        target,
+      });
+    }
+
+    try {
       const devices = await this.devices.find({
         where: { userId: In(unique) },
         select: { id: true, token: true },
@@ -58,6 +90,27 @@ export class PushNotificationService {
     } catch (error) {
       this.logger.warn(
         `Notification « ${payload.data.type} » non envoyée : ${(error as Error).message}`,
+      );
+    }
+  }
+
+  /** Enregistre une notification dans l'application, sans l'envoyer au téléphone. */
+  async notifyInApp(userIds: string[], payload: InAppPayload): Promise<void> {
+    const unique = [...new Set(userIds)];
+    if (unique.length === 0) return;
+    try {
+      await this.notifications.insert(
+        unique.map((userId) => ({
+          userId,
+          type: payload.type,
+          title: truncate(payload.title, IN_APP_TITLE_MAX_LENGTH),
+          body: truncate(payload.body, IN_APP_BODY_MAX_LENGTH),
+          target: payload.target,
+        })),
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Notification « ${payload.type} » non enregistrée : ${(error as Error).message}`,
       );
     }
   }
