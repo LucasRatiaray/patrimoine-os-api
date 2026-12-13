@@ -6,7 +6,17 @@ const envSchema = z.object({
   HOST: z.string().min(1),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']),
 
-  CORS_ORIGIN: z.url(),
+  // Une ou plusieurs origines séparées par des virgules, ex. le site web et
+  // l'aperçu web de l'app mobile : http://localhost:5173,http://localhost:8081
+  CORS_ORIGIN: z
+    .string()
+    .transform((value) =>
+      value
+        .split(',')
+        .map((origin) => origin.trim())
+        .filter((origin) => origin.length > 0),
+    )
+    .pipe(z.array(z.url()).min(1)),
   // Database
   DB_HOST: z.string().min(1),
   DB_PORT: z.coerce.number().int().positive().max(65535),
