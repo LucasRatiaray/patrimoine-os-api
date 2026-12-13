@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -19,6 +20,9 @@ import type { Env } from '../config/env.config';
         logging: config.get('DB_LOGGING', { infer: true }),
         autoLoadEntities: true,
         synchronize: false,
+        // Migrations compilées (dist) : appliquées au démarrage si demandé.
+        migrations: [join(__dirname, 'migrations', '*.js')],
+        migrationsRun: config.get('DB_RUN_MIGRATIONS', { infer: true }),
       }),
     }),
   ],

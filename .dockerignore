@@ -1,0 +1,15 @@
+# Seuls package*.json, tsconfig*, nest-cli.json et src/ sont copiés : le reste
+# ne doit pas alourdir ni fuiter dans le contexte de build.
+node_modules
+dist
+coverage
+storage
+monitoring
+test
+.git
+.github
+.husky
+.env
+.env.*
+*.log
+**/*.spec.ts

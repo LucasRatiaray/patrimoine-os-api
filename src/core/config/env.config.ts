@@ -1,5 +1,12 @@
 import { z } from 'zod';
 
+// Une variable présente mais vide (ex. `SENTRY_DSN=` dans docker compose)
+// vaut « non définie ».
+const optionalUrl = z.preprocess(
+  (value) => (value === '' ? undefined : value),
+  z.url().optional(),
+);
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']),
   PORT: z.coerce.number().int().positive().max(65535),
@@ -44,7 +51,7 @@ const envSchema = z.object({
   // Connexion Google (OpenID Connect) : désactivée si l'un des trois manque.
   GOOGLE_CLIENT_ID: z.string().optional(),
   GOOGLE_CLIENT_SECRET: z.string().optional(),
-  GOOGLE_REDIRECT_URI: z.url().optional(),
+  GOOGLE_REDIRECT_URI: optionalUrl,
   // Points d'accès Google ; modifiables pour tester contre un fournisseur local.
   GOOGLE_AUTH_URL: z
     .url()
@@ -61,6 +68,20 @@ const envSchema = z.object({
 
   // Fichiers déposés (photos, documents)
   UPLOAD_DIR: z.string().min(1).default('storage/uploads'),
+
+  // Production
+  // Nombre de proxys de confiance devant l'API (Traefik : 1). Sans ça, toutes
+  // les requêtes semblent venir du proxy : limites de débit partagées.
+  TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(0),
+  // Applique les migrations en attente au démarrage (image Docker).
+  DB_RUN_MIGRATIONS: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
+  // Signalement des erreurs (Sentry ou GlitchTip) : désactivé sans DSN.
+  SENTRY_DSN: optionalUrl,
+  SENTRY_ENVIRONMENT: z.string().default('development'),
+  APP_RELEASE: z.string().optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;
