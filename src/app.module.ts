@@ -10,6 +10,7 @@ import { MailModule } from './core/mail/mail.module';
 import { MetricsModule } from './core/metrics/metrics.module';
 import { MetricsInterceptor } from './core/metrics/metrics.interceptor';
 import { StorageModule } from './core/storage/storage.module';
+import { AdminModule } from './modules/admin/admin.module';
 import { ApplicationsModule } from './modules/applications/applications.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { ChatModule } from './modules/chat/chat.module';
@@ -45,6 +46,7 @@ import { TenantsModule } from './modules/tenants/tenants.module';
     LeasesModule,
     RentsModule,
     DashboardModule,
+    AdminModule,
     TenantPortalModule,
     IncidentsModule,
     ApplicationsModule,
