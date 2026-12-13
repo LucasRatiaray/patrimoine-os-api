@@ -10,6 +10,8 @@ import {
   type FindOptionsWhere,
 } from 'typeorm';
 import { MailService } from '../../../core/mail/mail.service';
+import { NotificationType } from '../../notifications/entities/notification.entity';
+import { PushNotificationService } from '../../notifications/services/push-notification.service';
 import { FileStorageService } from '../../../core/storage/file-storage.service';
 import {
   ALLOWED_FILE_TYPES,
@@ -152,6 +154,7 @@ export class SubmitApplicationUseCase {
     private readonly dataSource: DataSource,
     private readonly storage: FileStorageService,
     private readonly mail: MailService,
+    private readonly notifications: PushNotificationService,
   ) {}
 
   /**
@@ -257,6 +260,12 @@ export class SubmitApplicationUseCase {
     }
 
     if (property.owner) {
+      await this.notifications.notifyInApp([property.owner.id], {
+        type: NotificationType.Application,
+        title: `Nouvelle candidature : ${property.name}`,
+        body: `${applicant.firstName} ${applicant.lastName} · ${dto.occupation}`,
+        target: { applicationId, propertyId: property.id },
+      });
       await this.mail.sendNewApplicationEmail(property.owner.email, {
         ownerFirstName: property.owner.firstName,
         applicantName: `${applicant.firstName} ${applicant.lastName}`,
@@ -276,6 +285,7 @@ export class UpdateApplicationStatusUseCase {
     private readonly dataSource: DataSource,
     private readonly storage: FileStorageService,
     private readonly mail: MailService,
+    private readonly notifications: PushNotificationService,
   ) {}
 
   /**
@@ -424,6 +434,23 @@ export class UpdateApplicationStatusUseCase {
       withDeleted: true,
     });
     const nameOf = new Map(properties.map((p) => [p.id, p.name]));
+
+    await Promise.all(
+      applications.map((application) => {
+        const accepted = application.status === ApplicationStatus.Accepted;
+        const propertyName = nameOf.get(application.propertyId) ?? '';
+        return this.notifications.notifyInApp([application.applicantId], {
+          type: NotificationType.Application,
+          title: accepted
+            ? `Candidature acceptée : ${propertyName}`
+            : `Candidature non retenue : ${propertyName}`,
+          body: accepted
+            ? 'Le propriétaire a retenu votre dossier. Il vous contactera pour la signature du bail.'
+            : 'Le propriétaire n’a pas retenu votre dossier. Vos justificatifs ont été supprimés.',
+          target: { applicationId: application.id },
+        });
+      }),
+    );
 
     await Promise.all(
       applications.map((application) =>
