@@ -46,6 +46,8 @@ Traefik qui gère le HTTPS : <https://api.lucasratiaray.fr/api/v1>.
   procédures de restauration, dans [docs/sauvegardes.md](docs/sauvegardes.md).
 - **Sécurité du serveur** : pare-feu, SSH, exposition des services et HTTPS,
   dans [docs/securite-infrastructure.md](docs/securite-infrastructure.md).
+- **Observabilité** : disponibilité (Uptime Kuma), erreurs (Sentry) et
+  mesure d'audience (Umami), dans [docs/observabilite.md](docs/observabilite.md).
 
 Variables propres à la production :
 
