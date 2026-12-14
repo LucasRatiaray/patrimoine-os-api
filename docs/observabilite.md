@@ -83,8 +83,11 @@ Sentry (`errorId:<valeur>`) pour retrouver la trace complète.
 
 Le code n'envoie que ce qui sert à corriger le bug :
 
-- **API** (`src/instrument.ts`) : les cookies, les en-têtes et le corps des
-  requêtes sont supprimés avant l'envoi.
+- **API** (`src/instrument.ts`, fonction `scrubEvent`) : les cookies, les
+  en-têtes et le corps des requêtes sont supprimés avant l'envoi, ainsi que
+  les paramètres d'URL (query string et fragment), y compris dans les
+  breadcrumbs : ils peuvent porter un jeton (vérification d'e-mail,
+  réinitialisation, code OAuth). Sentry les joint par défaut.
 - **Web** (`src/services/monitoring.ts`) : l'URL est transmise sans query
   string ni fragment (liens de connexion et de réinitialisation), et aucune
   information sur l'utilisateur n'est jointe.
