@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { randomUUID } from 'node:crypto';
+import * as Sentry from '@sentry/node';
 
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
@@ -48,10 +49,12 @@ export class AllExceptionsFilter implements ExceptionFilter {
         `[${errorId}] Erreur non gérée sur ${request.method} ${request.url}: ${stack}`,
       );
 
-      // Si un DSN Sentry est configuré, nous pourrions transmettre l'événement
-      if (process.env.SENTRY_DSN) {
-        this.reportToSentry(exception, errorId, request);
-      }
+      // Sentry / GlitchTip (sans effet si SENTRY_DSN n'est pas défini).
+      // L'URL est envoyée sans sa query string, qui peut porter un jeton.
+      Sentry.captureException(exception, {
+        tags: { errorId, method: request.method },
+        extra: { path: request.path },
+      });
     }
 
     response.status(statusCode).json({
@@ -63,31 +66,5 @@ export class AllExceptionsFilter implements ExceptionFilter {
       path: request.url,
       timestamp: new Date().toISOString(),
     });
-  }
-
-  private reportToSentry(
-    exception: unknown,
-    errorId: string,
-    request: Request,
-  ) {
-    // Format compatible avec l'API Store Sentry/GlitchTip
-    const payload = {
-      event_id: errorId.replace('err_', ''),
-      message:
-        exception instanceof Error ? exception.message : String(exception),
-      level: 'error',
-      logger: 'patrimoine-os-api',
-      platform: 'node',
-      request: {
-        url: request.url,
-        method: request.method,
-      },
-      timestamp: new Date().toISOString(),
-    };
-
-    // Logging structuré pour agent de scraping Sentry / Datadog
-    this.logger.warn(
-      `[SENTRY_REPORT] Transmis à Sentry: ${JSON.stringify(payload)}`,
-    );
   }
 }
