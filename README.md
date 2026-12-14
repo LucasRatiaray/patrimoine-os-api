@@ -96,3 +96,24 @@ Nest is an MIT-licensed open source project. It can grow thanks to the sponsors 
 ## License
 
 Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+
+## Production
+
+L'image Docker (`Dockerfile`) est construite et publiée sur GHCR par la CI à
+chaque push sur `develop`, puis déployée sur le serveur. Infrastructure,
+variables et procédure : dépôt
+[patrimoine-os-infra](https://github.com/LucasRatiaray/patrimoine-os-infra).
+
+| Variable | Rôle |
+| --- | --- |
+| `DB_RUN_MIGRATIONS=true` | applique les migrations au démarrage |
+| `TRUST_PROXY=1` | adresse réelle du client derrière Traefik (limites de débit) |
+| `SENTRY_DSN` | signalement des erreurs vers GlitchTip (désactivé si vide) |
+
+Données de démonstration (comptes `@patrimoine-os.example`, biens, baux,
+loyers dont un en retard, incident, candidature) :
+
+```bash
+SEED_PASSWORD='…12 caractères minimum…' npm run seed                      # développement
+docker compose exec -e SEED_PASSWORD='…' api node dist/core/database/seed.js   # production
+```
