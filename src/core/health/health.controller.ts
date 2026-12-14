@@ -1,4 +1,4 @@
-import { Controller, Get } from '@nestjs/common';
+import { Controller, Get, UseGuards } from '@nestjs/common';
 import {
   HealthCheck,
   HealthCheckService,
@@ -8,6 +8,7 @@ import {
 import { SkipThrottle } from '@nestjs/throttler';
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { Public } from '../../shared/decorators/public.decorator';
+import { MetricsAuthGuard } from '../metrics/metrics-auth.guard';
 
 @ApiTags('Observabilité')
 @Public()
@@ -34,8 +35,18 @@ export class HealthController {
     ]);
   }
 
+  /**
+   * Détails du runtime (version de Node, mémoire) : protégés comme `/metrics`,
+   * car inutiles au public et utiles à un attaquant. `/health` reste public
+   * pour les sondes de disponibilité.
+   */
   @Get('detailed')
-  @ApiOperation({ summary: 'Obtenir des détails sur le runtime et le système' })
+  @UseGuards(MetricsAuthGuard)
+  @ApiOperation({
+    summary: 'Obtenir des détails sur le runtime et le système',
+    description:
+      'Même protection que /metrics : `Authorization: Bearer <METRICS_TOKEN>`, ou 404 en production si METRICS_TOKEN est absent.',
+  })
   getDetailed() {
     const memoryUsage = process.memoryUsage();
     return {

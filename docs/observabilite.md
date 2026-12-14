@@ -189,11 +189,11 @@ Après un test, marquer l'erreur comme résolue (**Resolve**) dans Sentry.
   de ces utilisateurs ne remontent pas. Piste : faire passer les envois par
   le domaine du site (option `tunnel` de Sentry, relais nginx pour Umami).
 - **Pas de métriques de performance** : l'API expose `/metrics` au format
-  Prometheus, protégé par `METRICS_TOKEN` (404 en production tant que la
-  variable n'est pas définie), mais Prometheus et Grafana ne sont pas
-  déployés faute de mémoire sur le VPS.
-- **`/api/v1/health/detailed` est public** : il donne la version de Node et
-  la mémoire du processus. À protéger comme `/metrics`.
+  Prometheus, ainsi que `/health/detailed` (version de Node, mémoire,
+  uptime). Les deux sont protégés par `METRICS_TOKEN` (404 en production
+  tant que la variable n'est pas définie), mais Prometheus et Grafana ne
+  sont pas déployés faute de mémoire sur le VPS. Seul `/health` est public,
+  pour les sondes de disponibilité.
 - **Uptime Kuma tourne sur le VPS qu'il surveille** : si le serveur tombe
   entièrement, aucune alerte ne part. Piste : une sonde externe gratuite
   (par exemple UptimeRobot) sur `/api/v1/health`.
