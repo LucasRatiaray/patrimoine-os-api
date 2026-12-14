@@ -6,7 +6,7 @@ import { User } from '../../users/entities/user.entity';
 import { LoginDto } from '../dto/login.dto';
 import { PasswordHasherService } from '../services/password-hasher.service';
 import { TokenService, type TokenPair } from '../services/token.service';
-import { TwoFactorService } from '../services/two-factor.service';
+import { TwoFactorAttemptsService } from '../services/two-factor-attempts.service';
 
 export type LoginError =
   | { code: 'INVALID_CREDENTIALS' }
@@ -15,7 +15,8 @@ export type LoginError =
   | { code: 'EMAIL_NOT_VERIFIED' }
   | { code: 'PASSWORD_EXPIRED' }
   | { code: 'TWO_FACTOR_REQUIRED' }
-  | { code: 'INVALID_TWO_FACTOR_CODE' };
+  | { code: 'INVALID_TWO_FACTOR_CODE' }
+  | { code: 'TWO_FACTOR_LOCKED'; until: Date };
 
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCK_DURATION_MS = 15 * 60 * 1000;
@@ -31,7 +32,7 @@ export class LoginUseCase {
     private readonly users: Repository<User>,
     private readonly passwordHasher: PasswordHasherService,
     private readonly tokens: TokenService,
-    private readonly twoFactor: TwoFactorService,
+    private readonly twoFactorAttempts: TwoFactorAttemptsService,
   ) {}
 
   async execute(
@@ -94,12 +95,13 @@ export class LoginUseCase {
       if (!dto.twoFactorCode) {
         return err({ code: 'TWO_FACTOR_REQUIRED' });
       }
-      const is2faValid = this.twoFactor.verify(
+      const checked = await this.twoFactorAttempts.verify(
+        user,
         dto.twoFactorCode,
-        user.twoFactorSecret ?? '',
+        now,
       );
-      if (!is2faValid) {
-        return err({ code: 'INVALID_TWO_FACTOR_CODE' });
+      if (!checked.ok) {
+        return err(checked.error);
       }
     }
 

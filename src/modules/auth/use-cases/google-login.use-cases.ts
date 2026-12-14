@@ -9,7 +9,7 @@ import { RefreshToken } from '../entities/refresh-token.entity';
 import type { GoogleIdentity } from '../oauth/google-oauth.client';
 import { PasswordHasherService } from '../services/password-hasher.service';
 import { TokenService, type TokenPair } from '../services/token.service';
-import { TwoFactorService } from '../services/two-factor.service';
+import { TwoFactorAttemptsService } from '../services/two-factor-attempts.service';
 
 /** Rôle choisi à l'inscription par Google ; absent depuis la page de connexion. */
 export type SignupRole = UserRole.Owner | UserRole.Tenant;
@@ -24,7 +24,8 @@ export type CompleteGoogleLoginError =
   | { code: 'INVALID_TICKET' }
   | { code: 'ACCOUNT_NOT_ACTIVE' }
   | { code: 'TWO_FACTOR_REQUIRED' }
-  | { code: 'INVALID_TWO_FACTOR_CODE' };
+  | { code: 'INVALID_TWO_FACTOR_CODE' }
+  | { code: 'TWO_FACTOR_LOCKED'; until: Date };
 
 const TICKET_PURPOSE = 'google_login';
 const TICKET_TTL_S = 120;
@@ -148,7 +149,7 @@ export class CompleteGoogleLoginUseCase {
     private readonly users: Repository<User>,
     private readonly jwt: JwtService,
     private readonly tokens: TokenService,
-    private readonly twoFactor: TwoFactorService,
+    private readonly twoFactorAttempts: TwoFactorAttemptsService,
   ) {}
 
   async execute(
@@ -182,9 +183,8 @@ export class CompleteGoogleLoginUseCase {
 
     if (user.twoFactorEnabled) {
       if (!twoFactorCode) return err({ code: 'TWO_FACTOR_REQUIRED' });
-      if (!this.twoFactor.verify(twoFactorCode, user.twoFactorSecret ?? '')) {
-        return err({ code: 'INVALID_TWO_FACTOR_CODE' });
-      }
+      const checked = await this.twoFactorAttempts.verify(user, twoFactorCode);
+      if (!checked.ok) return err(checked.error);
     }
 
     this.usedTickets.set(payload.jti, payload.exp);

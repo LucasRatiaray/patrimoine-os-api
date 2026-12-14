@@ -41,6 +41,7 @@ import {
   refreshCookieOptions,
   wantsBodyTransport,
 } from './refresh-cookie';
+import { twoFactorLockedException } from './two-factor-locked';
 
 const STATE_COOKIE = 'google_oauth';
 const STATE_TTL_S = 10 * 60;
@@ -178,6 +179,7 @@ export class GoogleAuthController {
     description: 'Ticket invalide, expiré ou déjà utilisé',
   })
   @ApiResponse({ status: 401, description: 'Code 2FA requis ou invalide' })
+  @ApiResponse({ status: 423, description: 'Trop de codes 2FA invalides' })
   async completeLogin(
     @Body() dto: CompleteGoogleLoginDto,
     @Req() request: Request,
@@ -231,6 +233,8 @@ export class GoogleAuthController {
           },
           HttpStatus.UNAUTHORIZED,
         );
+      case 'TWO_FACTOR_LOCKED':
+        throw twoFactorLockedException(result.error.until);
     }
   }
 

@@ -9,7 +9,9 @@ import { isConsumedSince } from '../services/single-use-token';
 import { TokenService } from '../services/token.service';
 
 export type ResetPasswordError =
-  { code: 'INVALID_OR_EXPIRED_TOKEN' } | { code: 'USER_NOT_FOUND' };
+  | { code: 'INVALID_OR_EXPIRED_TOKEN' }
+  | { code: 'USER_NOT_FOUND' }
+  | { code: 'SAME_PASSWORD' };
 
 @Injectable()
 export class ResetPasswordUseCase {
@@ -34,7 +36,11 @@ export class ResetPasswordUseCase {
       return err({ code: 'INVALID_OR_EXPIRED_TOKEN' });
     }
 
-    const user = await this.users.findOne({ where: { id: payload.sub } });
+    const user = await this.users
+      .createQueryBuilder('user')
+      .addSelect('user.passwordHash')
+      .where('user.id = :id', { id: payload.sub })
+      .getOne();
     if (!user) {
       return err({ code: 'USER_NOT_FOUND' });
     }
@@ -42,6 +48,15 @@ export class ResetPasswordUseCase {
     // Lien à usage unique : déjà consommé si le mot de passe a changé depuis.
     if (isConsumedSince(payload.iat, user.lastPasswordChangeAt)) {
       return err({ code: 'INVALID_OR_EXPIRED_TOKEN' });
+    }
+
+    // Renouvellement imposé tous les 60 jours : remettre le même mot de passe
+    // le contournerait.
+    if (
+      user.passwordSet &&
+      (await this.passwordHasher.verify(user.passwordHash, newPassword))
+    ) {
+      return err({ code: 'SAME_PASSWORD' });
     }
 
     user.passwordHash = await this.passwordHasher.hash(newPassword);

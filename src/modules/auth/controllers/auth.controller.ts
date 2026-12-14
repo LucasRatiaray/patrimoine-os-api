@@ -31,6 +31,7 @@ import {
   refreshCookieOptions,
   wantsBodyTransport,
 } from './refresh-cookie';
+import { twoFactorLockedException } from './two-factor-locked';
 import { Public } from '../../../shared/decorators/public.decorator';
 import { CurrentUser } from '../decorators/current-user.decorator';
 import { LoginDto } from '../dto/login.dto';
@@ -199,6 +200,8 @@ export class AuthController {
         throw new UnauthorizedException(
           'Code d’authentification à deux facteurs invalide ou expiré.',
         );
+      case 'TWO_FACTOR_LOCKED':
+        throw twoFactorLockedException(error.until);
       default: {
         const exhaustive: never = error;
         throw new Error(`Cas de login non traité : ${String(exhaustive)}`);
@@ -348,7 +351,11 @@ export class AuthController {
   @Throttle({ default: { ttl: ONE_MINUTE, limit: 5 } })
   @ApiOperation({ summary: 'Réinitialiser le mot de passe avec un token' })
   @ApiResponse({ status: 200, description: 'Mot de passe réinitialisé' })
-  @ApiResponse({ status: 400, description: 'Token invalide ou expiré' })
+  @ApiResponse({
+    status: 400,
+    description:
+      'Token invalide ou expiré, mot de passe trop faible ou identique à l’ancien',
+  })
   async resetPassword(
     @Body() dto: ResetPasswordDto,
   ): Promise<{ message: string }> {
@@ -357,6 +364,11 @@ export class AuthController {
       dto.password,
     );
     if (!result.ok) {
+      if (result.error.code === 'SAME_PASSWORD') {
+        throw new BadRequestException(
+          'Le nouveau mot de passe doit être différent de l’ancien.',
+        );
+      }
       throw new BadRequestException(
         'Le lien de réinitialisation est invalide ou a expiré.',
       );
@@ -402,6 +414,7 @@ export class AuthController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Désactiver la double authentification' })
   @ApiResponse({ status: 200, description: '2FA désactivée' })
+  @ApiResponse({ status: 423, description: 'Trop de codes 2FA invalides' })
   async disableTwoFactor(
     @CurrentUser() current: AuthenticatedUser,
     @Body() dto: VerifyTwoFactorDto,
@@ -411,6 +424,9 @@ export class AuthController {
       dto.code,
     );
     if (!result.ok) {
+      if (result.error.code === 'TWO_FACTOR_LOCKED') {
+        throw twoFactorLockedException(result.error.until);
+      }
       throw new BadRequestException('Code d’authentification invalide.');
     }
     return { message: 'La double authentification a été désactivée.' };
@@ -564,6 +580,7 @@ export class AuthController {
   @ApiResponse({ status: 200, description: 'Connexion réussie' })
   @ApiResponse({ status: 400, description: 'Token invalide ou expiré' })
   @ApiResponse({ status: 401, description: 'Code 2FA requis ou invalide' })
+  @ApiResponse({ status: 423, description: 'Trop de codes 2FA invalides' })
   async verifyMagicLink(
     @Body() dto: VerifyMagicLinkDto,
     @Req() request: Request,
@@ -604,6 +621,8 @@ export class AuthController {
         throw new UnauthorizedException(
           'Code d’authentification à deux facteurs invalide ou expiré.',
         );
+      case 'TWO_FACTOR_LOCKED':
+        throw twoFactorLockedException(error.until);
       default: {
         const exhaustive: never = error;
         throw new Error(`Cas de magic-link non traité : ${String(exhaustive)}`);

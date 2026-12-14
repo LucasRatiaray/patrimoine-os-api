@@ -4,7 +4,7 @@ import { Repository } from 'typeorm';
 import { User } from '../../users/entities/user.entity';
 import { isConsumedSince } from '../services/single-use-token';
 import { TokenService, type TokenPair } from '../services/token.service';
-import { TwoFactorService } from '../services/two-factor.service';
+import { TwoFactorAttemptsService } from '../services/two-factor-attempts.service';
 import { ok, err, type Result } from '../../../shared/result';
 
 export type VerifyMagicLinkError =
@@ -12,7 +12,8 @@ export type VerifyMagicLinkError =
   | { code: 'USER_NOT_FOUND' }
   | { code: 'ACCOUNT_NOT_ACTIVE' }
   | { code: 'TWO_FACTOR_REQUIRED' }
-  | { code: 'INVALID_TWO_FACTOR_CODE' };
+  | { code: 'INVALID_TWO_FACTOR_CODE' }
+  | { code: 'TWO_FACTOR_LOCKED'; until: Date };
 
 @Injectable()
 export class VerifyMagicLinkUseCase {
@@ -20,7 +21,7 @@ export class VerifyMagicLinkUseCase {
     @InjectRepository(User)
     private readonly users: Repository<User>,
     private readonly tokenService: TokenService,
-    private readonly twoFactorService: TwoFactorService,
+    private readonly twoFactorAttempts: TwoFactorAttemptsService,
   ) {}
 
   async execute(
@@ -59,12 +60,9 @@ export class VerifyMagicLinkUseCase {
       if (!twoFactorCode) {
         return err({ code: 'TWO_FACTOR_REQUIRED' });
       }
-      const is2faValid = this.twoFactorService.verify(
-        twoFactorCode,
-        user.twoFactorSecret ?? '',
-      );
-      if (!is2faValid) {
-        return err({ code: 'INVALID_TWO_FACTOR_CODE' });
+      const checked = await this.twoFactorAttempts.verify(user, twoFactorCode);
+      if (!checked.ok) {
+        return err(checked.error);
       }
     }
 
