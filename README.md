@@ -44,6 +44,8 @@ Traefik qui gère le HTTPS : <https://api.lucasratiaray.fr/api/v1>.
   `src/core/config/env.config.ts`, et `.env.example` en donne un modèle.
 - **Sauvegardes** : sauvegardes 3-2-1 de la base et des fichiers envoyés, et
   procédures de restauration, dans [docs/sauvegardes.md](docs/sauvegardes.md).
+- **Sécurité du serveur** : pare-feu, SSH, exposition des services et HTTPS,
+  dans [docs/securite-infrastructure.md](docs/securite-infrastructure.md).
 
 Variables propres à la production :
 
