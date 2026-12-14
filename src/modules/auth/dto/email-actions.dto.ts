@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { IsNotEmpty, IsString } from 'class-validator';
+import { IsStrongPassword } from '../../../shared/validation/is-strong-password.decorator';
 
 export class VerifyEmailDto {
   @ApiProperty({ description: 'Token de vérification reçu par e-mail' })
@@ -29,7 +30,6 @@ export class ResetPasswordDto {
   token!: string;
 
   @ApiProperty({ minLength: 12, example: 'NouveauMotDePasse!2026' })
-  @IsString()
-  @IsNotEmpty()
+  @IsStrongPassword()
   password!: string;
 }

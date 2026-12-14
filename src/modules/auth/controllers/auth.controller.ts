@@ -351,7 +351,11 @@ export class AuthController {
   @Throttle({ default: { ttl: ONE_MINUTE, limit: 5 } })
   @ApiOperation({ summary: 'Réinitialiser le mot de passe avec un token' })
   @ApiResponse({ status: 200, description: 'Mot de passe réinitialisé' })
-  @ApiResponse({ status: 400, description: 'Token invalide ou expiré' })
+  @ApiResponse({
+    status: 400,
+    description:
+      'Token invalide ou expiré, mot de passe trop faible ou identique à l’ancien',
+  })
   async resetPassword(
     @Body() dto: ResetPasswordDto,
   ): Promise<{ message: string }> {
@@ -360,6 +364,11 @@ export class AuthController {
       dto.password,
     );
     if (!result.ok) {
+      if (result.error.code === 'SAME_PASSWORD') {
+        throw new BadRequestException(
+          'Le nouveau mot de passe doit être différent de l’ancien.',
+        );
+      }
       throw new BadRequestException(
         'Le lien de réinitialisation est invalide ou a expiré.',
       );
