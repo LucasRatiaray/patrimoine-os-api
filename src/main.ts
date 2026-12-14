@@ -6,6 +6,7 @@ import { ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Logger } from 'nestjs-pino';
 import cookieParser from 'cookie-parser';
+import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './core/filters/all-exceptions.filter';
 import { setupSwagger } from './core/config/swagger.config';
@@ -27,6 +28,19 @@ async function bootstrap() {
   // Arrêt propre (SIGTERM) lors d'un redéploiement.
   app.enableShutdownHooks();
 
+  const isProduction = config.get('NODE_ENV', { infer: true }) === 'production';
+
+  // En-têtes de sécurité. La CSP n'est active qu'en production : l'interface
+  // Swagger (hors production) a besoin de scripts inline. L'API sert des
+  // fichiers à un site d'une autre origine : la politique de ressources
+  // doit rester `cross-origin`.
+  app.use(
+    helmet({
+      contentSecurityPolicy: isProduction ? undefined : false,
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+    }),
+  );
+
   app.setGlobalPrefix('api/v1');
   app.use(cookieParser());
   app.enableCors({
@@ -44,7 +58,8 @@ async function bootstrap() {
     }),
   );
   app.useGlobalFilters(new AllExceptionsFilter());
-  setupSwagger(app);
+  // La documentation de l'API n'est pas exposée en production.
+  if (!isProduction) setupSwagger(app);
 
   await app.listen(
     config.get('PORT', { infer: true }),
