@@ -98,7 +98,14 @@ onglet **Volume Backups** de l'API). Les heures sont en UTC.
    done
    ```
 
-4. Supprimer le service `restore-test`.
+4. Supprimer le service `restore-test`. Dokploy laisse son volume de données
+   derrière lui, et ce volume contient une copie complète de la base : le
+   supprimer aussi sur le serveur, puis vérifier qu'il ne reste rien.
+
+   ```bash
+   docker volume ls | grep -i restore
+   docker volume rm <nom-du-volume>
+   ```
 
 ### Restaurer la base de production
 
