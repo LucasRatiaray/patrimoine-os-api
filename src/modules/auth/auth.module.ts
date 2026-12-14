@@ -23,6 +23,7 @@ import { VerifyEmailUseCase } from './use-cases/verify-email.use-case';
 import { ForgotPasswordUseCase } from './use-cases/forgot-password.use-case';
 import { ResetPasswordUseCase } from './use-cases/reset-password.use-case';
 import { ResendVerificationUseCase } from './use-cases/resend-verification.use-case';
+import { TwoFactorAttemptsService } from './services/two-factor-attempts.service';
 import { TwoFactorService } from './services/two-factor.service';
 import {
   SetupTwoFactorUseCase,
@@ -79,6 +80,7 @@ import {
     ResetPasswordUseCase,
     ResendVerificationUseCase,
     TwoFactorService,
+    TwoFactorAttemptsService,
     SetupTwoFactorUseCase,
     EnableTwoFactorUseCase,
     DisableTwoFactorUseCase,

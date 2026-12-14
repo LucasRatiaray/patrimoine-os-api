@@ -1,14 +1,14 @@
 import { Repository } from 'typeorm';
 import { User } from '../../users/entities/user.entity';
 import { TokenService } from '../services/token.service';
-import { TwoFactorService } from '../services/two-factor.service';
+import { TwoFactorAttemptsService } from '../services/two-factor-attempts.service';
 import { VerifyMagicLinkUseCase } from './verify-magic-link.use-case';
 
 describe('VerifyMagicLinkUseCase', () => {
   let useCase: VerifyMagicLinkUseCase;
   let users: { createQueryBuilder: jest.Mock; update: jest.Mock };
   let tokenService: { verifyMagicLinkToken: jest.Mock; issuePair: jest.Mock };
-  let twoFactorService: { verify: jest.Mock };
+  let twoFactorAttempts: { verify: jest.Mock };
 
   beforeEach(() => {
     users = {
@@ -26,14 +26,14 @@ describe('VerifyMagicLinkUseCase', () => {
         refreshToken: 'ref-token',
       }),
     };
-    twoFactorService = {
-      verify: jest.fn().mockReturnValue(true),
+    twoFactorAttempts = {
+      verify: jest.fn().mockResolvedValue({ ok: true, value: undefined }),
     };
 
     useCase = new VerifyMagicLinkUseCase(
       users as unknown as Repository<User>,
       tokenService as unknown as TokenService,
-      twoFactorService as unknown as TwoFactorService,
+      twoFactorAttempts as unknown as TwoFactorAttemptsService,
     );
   });
 

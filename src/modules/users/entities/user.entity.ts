@@ -90,6 +90,20 @@ export class User {
   })
   twoFactorSecret!: string | null;
 
+  /**
+   * Codes TOTP faux d'affilée, compté à part des mots de passe faux : seul
+   * quelqu'un qui a franchi le premier facteur peut le faire monter.
+   */
+  @Column({ name: 'two_factor_failed_count', type: 'int', default: 0 })
+  twoFactorFailedCount!: number;
+
+  @Column({
+    name: 'two_factor_locked_until',
+    type: 'timestamptz',
+    nullable: true,
+  })
+  twoFactorLockedUntil!: Date | null;
+
   @Column({ name: 'failed_login_count', type: 'int', default: 0 })
   failedLoginCount!: number;
 

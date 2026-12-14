@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { err, ok, type Result } from '../../../shared/result';
 import { User } from '../../users/entities/user.entity';
+import { TwoFactorAttemptsService } from '../services/two-factor-attempts.service';
 import {
   TwoFactorService,
   type GeneratedTwoFactorSecret,
@@ -77,13 +78,19 @@ export class DisableTwoFactorUseCase {
   constructor(
     @InjectRepository(User)
     private readonly users: Repository<User>,
-    private readonly twoFactor: TwoFactorService,
+    private readonly twoFactorAttempts: TwoFactorAttemptsService,
   ) {}
 
   async execute(
     userId: string,
     code: string,
-  ): Promise<Result<void, 'USER_NOT_FOUND' | 'INVALID_CODE' | 'NOT_ENABLED'>> {
+  ): Promise<
+    Result<
+      void,
+      | { code: 'USER_NOT_FOUND' | 'INVALID_CODE' | 'NOT_ENABLED' }
+      | { code: 'TWO_FACTOR_LOCKED'; until: Date }
+    >
+  > {
     const user = await this.users
       .createQueryBuilder('user')
       .addSelect('user.twoFactorSecret')
@@ -91,16 +98,20 @@ export class DisableTwoFactorUseCase {
       .getOne();
 
     if (!user) {
-      return err('USER_NOT_FOUND');
+      return err({ code: 'USER_NOT_FOUND' });
     }
 
     if (!user.twoFactorEnabled || !user.twoFactorSecret) {
-      return err('NOT_ENABLED');
+      return err({ code: 'NOT_ENABLED' });
     }
 
-    const isValid = this.twoFactor.verify(code, user.twoFactorSecret);
-    if (!isValid) {
-      return err('INVALID_CODE');
+    const checked = await this.twoFactorAttempts.verify(user, code);
+    if (!checked.ok) {
+      return err(
+        checked.error.code === 'TWO_FACTOR_LOCKED'
+          ? checked.error
+          : { code: 'INVALID_CODE' as const },
+      );
     }
 
     await this.users.update(user.id, {

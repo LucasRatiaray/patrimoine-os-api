@@ -3,6 +3,7 @@ import { User, UserRole, UserStatus } from '../../users/entities/user.entity';
 import { LoginDto } from '../dto/login.dto';
 import { PasswordHasherService } from '../services/password-hasher.service';
 import { TokenService, type TokenPair } from '../services/token.service';
+import { TwoFactorAttemptsService } from '../services/two-factor-attempts.service';
 import { LoginUseCase } from './login.use-case';
 
 /** Décrit uniquement ce que le use-case consomme de ses dépendances. */
@@ -53,6 +54,7 @@ describe('LoginUseCase', () => {
   let queryBuilder: QueryBuilderMock;
   let passwordHasher: PasswordHasherMock;
   let tokens: TokenServiceMock;
+  let twoFactorAttempts: { verify: jest.Mock };
   let useCase: LoginUseCase;
 
   const dto: LoginDto = {
@@ -98,16 +100,15 @@ describe('LoginUseCase', () => {
         }),
     };
 
-    const twoFactorService = {
-      generate: jest.fn(),
-      verify: jest.fn().mockReturnValue(true),
+    twoFactorAttempts = {
+      verify: jest.fn().mockResolvedValue({ ok: true, value: undefined }),
     };
 
     useCase = new LoginUseCase(
       users as unknown as Repository<User>,
       passwordHasher as unknown as PasswordHasherService,
       tokens as unknown as TokenService,
-      twoFactorService,
+      twoFactorAttempts as unknown as TwoFactorAttemptsService,
     );
   });
 
@@ -313,5 +314,33 @@ describe('LoginUseCase', () => {
 
     expect(result.ok).toBe(true);
     expect(tokens.issuePair).toHaveBeenCalled();
+  });
+
+  it('refuse la connexion quand le compteur 2FA du compte est verrouillé', async () => {
+    const until = new Date(Date.now() + 10 * 60 * 1000);
+    givenUser(
+      makeUser({
+        twoFactorEnabled: true,
+        twoFactorSecret: 'secret-base32',
+      }),
+    );
+    passwordHasher.verify.mockResolvedValue(true);
+    twoFactorAttempts.verify.mockResolvedValue({
+      ok: false,
+      error: { code: 'TWO_FACTOR_LOCKED', until },
+    });
+
+    const result = await useCase.execute(
+      { ...dto, twoFactorCode: '123456' },
+      null,
+    );
+
+    expect(result).toEqual({
+      ok: false,
+      error: { code: 'TWO_FACTOR_LOCKED', until },
+    });
+    expect(tokens.issuePair).not.toHaveBeenCalled();
+    const updates = users.update.mock.calls.map(([, changes]) => changes);
+    expect(updates.some((changes) => 'lastLoginAt' in changes)).toBe(false);
   });
 });
