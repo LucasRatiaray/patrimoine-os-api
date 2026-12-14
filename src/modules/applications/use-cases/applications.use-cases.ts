@@ -371,7 +371,9 @@ export class UpdateApplicationStatusUseCase {
     const { application, closed, keys } = result.value;
     await Promise.all(keys.map((key) => this.storage.remove(key)));
     await this.notifyApplicants(
-      user.role === UserRole.Owner ? [application, ...closed] : [],
+      user.role === UserRole.Owner
+        ? applicationsToNotify(application, closed)
+        : [],
     );
     return ok(application.id);
   }
@@ -462,6 +464,19 @@ export class UpdateApplicationStatusUseCase {
       ),
     );
   }
+}
+
+/**
+ * Candidats à prévenir après une décision du propriétaire : le dossier décidé
+ * et ceux fermés par la même occasion. Lors d'un refus, le dossier figure déjà
+ * parmi les dossiers fermés (pour la suppression des justificatifs) : sans
+ * dédoublonnage, le candidat recevait deux notifications et deux e-mails.
+ */
+export function applicationsToNotify(
+  decided: RentalApplication,
+  closed: RentalApplication[],
+): RentalApplication[] {
+  return [decided, ...closed.filter((other) => other.id !== decided.id)];
 }
 
 @Injectable()
