@@ -8,10 +8,8 @@ import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { Request } from 'express';
 import { IS_PUBLIC_KEY } from '../../../shared/decorators/public.decorator';
-import { UserRole } from '../../users/entities/user.entity';
 import type { RequestWithUser } from '../types/authenticated-user';
-
-type AccessTokenPayload = { sub: string; role: UserRole };
+import { isAccessTokenPayload } from '../types/access-token-payload';
 
 function extractBearerToken(request: Request): string | null {
   const header = request.headers.authorization;
@@ -50,10 +48,15 @@ export class AccessTokenGuard implements CanActivate {
       throw new UnauthorizedException('Authentification requise.');
     }
 
-    let payload: AccessTokenPayload;
+    let payload: object;
     try {
-      payload = await this.jwt.verifyAsync<AccessTokenPayload>(token);
+      payload = await this.jwt.verifyAsync<object>(token);
     } catch {
+      throw new UnauthorizedException('Authentification requise.');
+    }
+
+    // Un jeton d'email, de reset ou de lien magique n'est pas un jeton d'accès.
+    if (!isAccessTokenPayload(payload)) {
       throw new UnauthorizedException('Authentification requise.');
     }
 

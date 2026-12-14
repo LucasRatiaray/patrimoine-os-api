@@ -33,6 +33,13 @@ const envSchema = z.object({
 
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().max(90),
 
+  // Jeton Bearer pour /metrics (Prometheus). Sans lui, l'endpoint est fermé en
+  // production (404) et ouvert en développement.
+  METRICS_TOKEN: z.preprocess(
+    (v) => (v === '' ? undefined : v),
+    z.string().min(16).optional(),
+  ),
+
   // Mail / SMTP
   SMTP_HOST: z.string().default('localhost'),
   SMTP_PORT: z.coerce.number().int().positive().max(65535).default(1026),

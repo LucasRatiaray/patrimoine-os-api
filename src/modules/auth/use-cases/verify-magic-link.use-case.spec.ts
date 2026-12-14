@@ -16,9 +16,11 @@ describe('VerifyMagicLinkUseCase', () => {
       update: jest.fn().mockResolvedValue({ affected: 1 }),
     };
     tokenService = {
-      verifyMagicLinkToken: jest
-        .fn()
-        .mockResolvedValue({ sub: 'user-1', email: 'ada@example.com' }),
+      verifyMagicLinkToken: jest.fn().mockResolvedValue({
+        sub: 'user-1',
+        email: 'ada@example.com',
+        iat: Math.floor(Date.now() / 1000),
+      }),
       issuePair: jest.fn().mockResolvedValue({
         accessToken: 'acc-token',
         refreshToken: 'ref-token',
@@ -103,6 +105,28 @@ describe('VerifyMagicLinkUseCase', () => {
     if (!result.ok) {
       expect(result.error.code).toBe('INVALID_OR_EXPIRED_TOKEN');
     }
+    expect(tokenService.issuePair).not.toHaveBeenCalled();
+  });
+
+  it('refuse un lien déjà utilisé (connexion postérieure à son émission)', async () => {
+    const qb = {
+      addSelect: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      getOne: jest.fn().mockResolvedValue({
+        id: 'user-1',
+        twoFactorEnabled: false,
+        isActive: () => true,
+        lastLoginAt: new Date(Date.now() + 60_000),
+      }),
+    };
+    users.createQueryBuilder.mockReturnValue(qb);
+
+    const result = await useCase.execute('valid-magic-token');
+
+    expect(result).toEqual({
+      ok: false,
+      error: { code: 'INVALID_OR_EXPIRED_TOKEN' },
+    });
     expect(tokenService.issuePair).not.toHaveBeenCalled();
   });
 });

@@ -1,3 +1,4 @@
+import { ConfigService } from '@nestjs/config';
 import { Test, TestingModule } from '@nestjs/testing';
 import type { Response } from 'express';
 import { MetricsController } from './metrics.controller';
@@ -12,6 +13,7 @@ describe('MetricsController', () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [MetricsController],
       providers: [
+        { provide: ConfigService, useValue: { get: jest.fn() } },
         {
           provide: MetricsService,
           useValue: {

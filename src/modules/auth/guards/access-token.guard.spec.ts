@@ -126,4 +126,25 @@ describe('AccessTokenGuard', () => {
     // `sub` devient `id` : le reste de l'application ne connaît pas le JWT.
     expect(request.user).toEqual({ id: 'user-1', role: UserRole.Tenant });
   });
+
+  it.each([
+    'verify_email',
+    'reset_password',
+    'magic_link',
+    'google_oauth_state',
+  ])(
+    'refuse un jeton à usage restreint (%s) présenté comme jeton d’accès',
+    async (purpose) => {
+      jwt.verifyAsync.mockResolvedValue({
+        sub: 'user-1',
+        email: 'ada@example.com',
+        purpose,
+      });
+      const { context } = makeContext({ authorization: 'Bearer lien-email' });
+
+      await expect(guard.canActivate(context)).rejects.toThrow(
+        UnauthorizedException,
+      );
+    },
+  );
 });

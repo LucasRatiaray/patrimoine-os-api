@@ -13,13 +13,12 @@ import {
 } from '@nestjs/websockets';
 import type { DefaultEventsMap, Namespace, Socket } from 'socket.io';
 import type { AuthenticatedUser } from '../auth/types/authenticated-user';
-import { UserRole } from '../users/entities/user.entity';
+import { isAccessTokenPayload } from '../auth/types/access-token-payload';
 import { PushNotificationService } from '../notifications/services/push-notification.service';
 import { ChatService } from './chat.service';
 import type { ChatMessageDto } from './dto/chat.dto';
 import { MAX_MESSAGE_LENGTH } from './entities/chat-message.entity';
 
-type AccessTokenPayload = { sub: string; role: UserRole };
 type SendPayload = { conversationId?: unknown; content?: unknown };
 type Ack = { ok: true; message: ChatMessageDto } | { ok: false; error: string };
 
@@ -71,8 +70,12 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection {
         return;
       }
       this.jwt
-        .verifyAsync<AccessTokenPayload>(token)
+        .verifyAsync<object>(token)
         .then((payload) => {
+          if (!isAccessTokenPayload(payload)) {
+            next(new Error('Authentification requise.'));
+            return;
+          }
           client.data.user = { id: payload.sub, role: payload.role };
           next();
         })

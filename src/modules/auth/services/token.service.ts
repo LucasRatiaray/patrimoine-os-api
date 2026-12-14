@@ -88,11 +88,12 @@ export class TokenService {
 
   async verifyPasswordResetToken(
     token: string,
-  ): Promise<{ sub: string; email: string }> {
+  ): Promise<{ sub: string; email: string; iat: number }> {
     const payload = await this.jwt.verifyAsync<{
       sub: string;
       email: string;
       purpose: string;
+      iat: number;
     }>(token);
     if (payload.purpose !== 'reset_password') {
       throw new Error('Invalid token purpose');
@@ -109,11 +110,12 @@ export class TokenService {
 
   async verifyMagicLinkToken(
     token: string,
-  ): Promise<{ sub: string; email: string }> {
+  ): Promise<{ sub: string; email: string; iat: number }> {
     const payload = await this.jwt.verifyAsync<{
       sub: string;
       email: string;
       purpose: string;
+      iat: number;
     }>(token);
     if (payload.purpose !== 'magic_link') {
       throw new Error('Invalid token purpose');

@@ -10,6 +10,9 @@ scrape_configs:
   - job_name: 'patrimoine-os-api'
     metrics_path: '/api/v1/metrics'
     scrape_interval: 10s
+    # En production, METRICS_TOKEN est requis :
+    # authorization:
+    #   credentials: <METRICS_TOKEN>
     static_configs:
       # host.docker.internal permet à Prometheus dans Docker d'atteindre l'API sur l'hôte
       - targets: ['host.docker.internal:3000']
