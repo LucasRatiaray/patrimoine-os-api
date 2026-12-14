@@ -110,6 +110,9 @@ variables et procédure : dépôt
 | `TRUST_PROXY=1` | adresse réelle du client derrière Traefik (limites de débit) |
 | `SENTRY_DSN` | signalement des erreurs vers GlitchTip (désactivé si vide) |
 
+Sauvegardes 3-2-1 de la base et des fichiers envoyés, et procédures de
+restauration : [docs/sauvegardes.md](docs/sauvegardes.md).
+
 Données de démonstration (comptes `@patrimoine-os.example`, biens, baux,
 loyers dont un en retard, incident, candidature) :
 
