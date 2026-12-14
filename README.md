@@ -102,7 +102,7 @@ Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
 L'image Docker (`Dockerfile`) est construite et publiée sur GHCR par la CI à
 chaque push sur `develop`, puis déployée sur le serveur. Infrastructure,
 variables et procédure : dépôt
-[patrimoine-os-infra](https://github.com/LucasRatiaray/patrimoine-os-infra).
+[patrimoine-os-infra](https://github.com/Nasraoui1/patrimoine-os-infra).
 
 | Variable | Rôle |
 | --- | --- |
