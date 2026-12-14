@@ -1,119 +1,267 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# PatrimoineOS — API
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+API REST et temps réel de **PatrimoineOS**, l'application de gestion locative
+pour propriétaires particuliers et locataires. Elle sert le site web et
+l'application mobile.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+| Dépôt | Rôle |
+| --- | --- |
+| **patrimoine-os-api** (ce dépôt) | API NestJS, base PostgreSQL, e-mails, WebSocket |
+| [patrimoine-os-web](https://github.com/LucasRatiaray/patrimoine-os-web) | site web React (propriétaires, locataires, candidats, administrateurs) |
+| [patrimoine-os-mobile](https://github.com/LucasRatiaray/patrimoine-os-mobile) | application Android / iOS de l'espace locataire |
+| [patrimoine-os-e2e](https://github.com/Nasraoui1/patrimoine-os-e2e) | tests de bout en bout (Playwright) |
 
-## Description
+**Pour lancer tout le projet en local**, suivre d'abord ce dépôt (l'API et sa
+base), puis le [README du site web](https://github.com/LucasRatiaray/patrimoine-os-web#readme).
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+## Sommaire
 
-## Project setup
+- [Architecture](#architecture)
+- [Prérequis](#prérequis)
+- [Démarrage en local](#démarrage-en-local)
+- [Comptes de démonstration](#comptes-de-démonstration)
+- [Variables d'environnement](#variables-denvironnement)
+- [Commandes](#commandes)
+- [Base de données et migrations](#base-de-données-et-migrations)
+- [Tests et qualité](#tests-et-qualité)
+- [Dépannage](#dépannage)
+- [Production](#production)
 
-```bash
-$ npm install
+## Architecture
+
+```
+  Site web (React, :5173)        App mobile (Expo)
+            │  REST + cookies          │  REST + jeton Bearer
+            │  WebSocket /chat         │  WebSocket /chat
+            ▼                          ▼
+  ┌──────────────────────────────────────────────┐
+  │  API NestJS  (:3000, préfixe /api/v1)        │
+  │  auth · biens · locataires · baux · loyers   │
+  │  incidents · candidatures · messagerie       │
+  │  notifications · admin · RGPD                │
+  └───┬───────────────┬──────────────┬───────────┘
+      ▼               ▼              ▼
+  PostgreSQL 18    SMTP (Mailpit   Fichiers déposés
+  (TypeORM)        en local)       (storage/uploads)
 ```
 
-## Compile and run the project
+**Technologies** : NestJS 11, TypeScript, TypeORM et PostgreSQL 18, Socket.IO
+(messagerie temps réel), Zod (validation de la configuration), class-validator
+(validation des requêtes), argon2 (mots de passe), JWT + refresh token en
+cookie httpOnly, Pino (logs JSON), Swagger, Jest.
 
-```bash
-# development
-$ npm run start
+### Organisation du code
 
-# watch mode
-$ npm run start:dev
-
-# production mode
-$ npm run start:prod
+```
+src/
+  main.ts               démarrage : sécurité (helmet, CORS), validation, Swagger
+  app.module.ts         assemblage des modules, limites de débit
+  core/                 briques techniques partagées
+    config/             validation des variables d'environnement, Swagger
+    database/           connexion, migrations, données de démonstration (seed.ts)
+    filters/            format unique des erreurs (+ envoi à Sentry si configuré)
+    health/ metrics/    /health (Terminus) et /metrics (Prometheus)
+    logger/ mail/       logs structurés, envoi d'e-mails
+    storage/            fichiers déposés
+    websocket/          adaptateur Socket.IO (CORS)
+  modules/              une fonctionnalité par module
+    auth/               inscription, connexion, 2FA, lien magique, Google
+    properties/ tenants/ leases/ rents/   gestion locative
+    incidents/ applications/ chat/        incidents, candidatures, messagerie
+    notifications/ dashboard/ tenant-portal/ admin/ privacy/ users/
+  shared/               décorateurs (@Public, @Roles), validation, dates, SQL
 ```
 
-## Run tests
+Chaque module suit le même découpage :
+
+| Dossier | Rôle |
+| --- | --- |
+| `controllers/` | routes HTTP : lit la requête, appelle un cas d'usage, renvoie la réponse |
+| `dto/` | formes des requêtes et réponses, validées et documentées dans Swagger |
+| `use-cases/` | règles métier (un cas d'usage = une action utilisateur) |
+| `services/` | accès aux données et opérations réutilisables |
+| `entities/` | tables de la base (TypeORM) |
+
+## Prérequis
+
+| Outil | Version | Pour quoi |
+| --- | --- | --- |
+| [Node.js](https://nodejs.org) | 22 LTS ou plus récent | exécuter l'API |
+| npm | fourni avec Node.js | dépendances |
+| [Docker Desktop](https://www.docker.com/products/docker-desktop/) | récent | PostgreSQL et Mailpit en conteneurs |
+| Git | récent | cloner le dépôt |
+
+Ports utilisés en local : **3000** (API), **5432** (PostgreSQL), **1026**
+(SMTP de Mailpit), **8026** (interface de Mailpit). Ils doivent être libres.
+
+## Démarrage en local
 
 ```bash
-# unit tests
-$ npm run test
+# 1. Récupérer le code
+git clone https://github.com/LucasRatiaray/patrimoine-os-api.git
+cd patrimoine-os-api
+git checkout develop          # branche d'intégration
 
-# e2e tests
-$ npm run test:e2e
+# 2. Installer les dépendances
+npm install
 
-# test coverage
-$ npm run test:cov
+# 3. Créer la configuration locale
+cp .env.example .env.dev
 ```
 
-## Deployment
-
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
-
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+Ouvrir `.env.dev` et renseigner **`JWT_ACCESS_SECRET`** (seule valeur
+obligatoire à remplir), par exemple avec :
 
 ```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
+node -e "console.log(require('crypto').randomBytes(48).toString('base64'))"
 ```
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+```bash
+# 4. Démarrer PostgreSQL et Mailpit (Docker)
+npm run db:up
 
-## Resources
+# 5. Créer les tables
+npm run migration:run
 
-Check out a few resources that may come in handy when working with NestJS:
+# 6. (Recommandé) Charger les données de démonstration
+#    Le mot de passe choisi sera celui de tous les comptes de démo.
+SEED_PASSWORD='Demo-Patrimoine-2026!' npm run seed
 
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
+# 7. Lancer l'API (rechargement automatique à chaque modification)
+npm run start:dev
+```
 
-## Support
+Sous PowerShell, l'étape 6 s'écrit :
 
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
+```powershell
+$env:SEED_PASSWORD='Demo-Patrimoine-2026!'; npm run seed
+```
 
-## Stay in touch
+L'API est prête quand le journal affiche les routes. Vérifications :
 
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
+| Adresse | Attendu |
+| --- | --- |
+| http://localhost:3000/api/v1/health | `{"status":"ok", …}` (API et base joignables) |
+| http://localhost:3000/api/docs | documentation interactive Swagger (hors production) |
+| http://localhost:8026 | Mailpit : tous les e-mails envoyés par l'API (vérification de compte, lien magique, réinitialisation…) |
 
-## License
+Il reste à lancer le site web : voir le
+[README de patrimoine-os-web](https://github.com/LucasRatiaray/patrimoine-os-web#readme).
 
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+## Comptes de démonstration
+
+`npm run seed` crée un jeu de données réaliste. Tous les comptes ont le mot de
+passe passé dans `SEED_PASSWORD` (12 caractères minimum, avec majuscule,
+minuscule, chiffre et symbole) et une adresse e-mail déjà vérifiée.
+
+| Compte | Rôle | Contenu |
+| --- | --- | --- |
+| `admin@patrimoine-os.example` | administrateur | tableau de bord de la plateforme, gestion des comptes |
+| `proprietaire@patrimoine-os.example` | propriétaire (Camille Laurent) | 4 biens (2 loués, 1 vacant publié, 1 en travaux), 2 baux, loyers dont 1 en retard, 1 incident, 1 candidature |
+| `chloe.bernard@patrimoine-os.example` | locataire | bail en cours, loyers payés, incident de plomberie |
+| `lucas.martin@patrimoine-os.example` | locataire | bail en cours, dernier loyer en retard |
+| `candidat@patrimoine-os.example` | candidat (Inès Moreau) | candidature en attente sur la maison vacante |
+
+Le seed est idempotent : relancé, il ne crée rien si les comptes existent déjà.
+Pour repartir de zéro : `npm run db:reset`, puis les étapes 4 à 6.
+
+## Variables d'environnement
+
+L'API lit `.env.dev` (les migrations et le seed aussi). Toutes les valeurs sont
+validées au démarrage par `src/core/config/env.config.ts` : une variable
+manquante ou invalide arrête l'API avec la liste des erreurs.
+[`.env.example`](.env.example) contient des valeurs prêtes pour le
+développement.
+
+| Variable | Obligatoire | Valeur locale | Rôle |
+| --- | --- | --- | --- |
+| `NODE_ENV` | oui | `development` | `development`, `production` ou `test` |
+| `PORT` / `HOST` | oui | `3000` / `0.0.0.0` | adresse d'écoute |
+| `LOG_LEVEL` | oui | `debug` | niveau des logs (`fatal` … `trace`) |
+| `CORS_ORIGIN` | oui | `http://localhost:5173,http://localhost:8081` | origines autorisées (site web, aperçu web du mobile), séparées par des virgules |
+| `FRONTEND_URL` | non | `http://localhost:5173` | adresse du site dans les liens des e-mails |
+| `DB_HOST` / `DB_PORT` | oui | `localhost` / `5432` | PostgreSQL |
+| `DB_USER` / `DB_PASSWORD` / `DB_NAME` | oui | `postgres` / `postgres` / `patrimoine_os` | identifiants, aussi utilisés pour créer le conteneur |
+| `DB_LOGGING` | oui | `false` | `true` affiche les requêtes SQL |
+| `JWT_ACCESS_SECRET` | oui | *à générer* | signature des jetons, 32 caractères minimum |
+| `JWT_ACCESS_TTL` | oui | `15m` | durée du jeton d'accès (`s`, `m`, `h`, `d`) |
+| `REFRESH_TOKEN_TTL_DAYS` | oui | `7` | durée de la session (1 à 90 jours) |
+| `SMTP_HOST` / `SMTP_PORT` | non | `localhost` / `1026` | serveur d'envoi (Mailpit en local) |
+| `SMTP_USER` / `SMTP_PASSWORD` | non | vide | authentification SMTP (production) |
+| `MAIL_FROM` | non | `PatrimoineOS <no-reply@patrimoine-os.fr>` | expéditeur des e-mails |
+| `UPLOAD_DIR` | non | `storage/uploads` | dossier des fichiers déposés |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` / `GOOGLE_REDIRECT_URI` | non | vides | connexion Google, désactivée si l'un manque (voir ci-dessous) |
+| `METRICS_TOKEN` | non | vide | jeton Bearer de `/api/v1/metrics` ; sans lui : ouvert en dev, 404 en production |
+| `EXPO_ACCESS_TOKEN` | non | vide | notifications push renforcées (projet Expo) |
+| `TRUST_PROXY` | non | `0` | nombre de proxys devant l'API (1 derrière Traefik) |
+| `DB_RUN_MIGRATIONS` | non | `false` | `true` applique les migrations au démarrage (image Docker) |
+| `SENTRY_DSN` / `SENTRY_ENVIRONMENT` | non | vide / `development` | signalement des erreurs vers Sentry ou GlitchTip |
+
+**Connexion Google (facultative).** Dans Google Cloud Console : créer un client
+OAuth de type *Application Web* avec l'URI de redirection
+`http://localhost:3000/api/v1/auth/google/callback`, ajouter son adresse Gmail
+dans les *utilisateurs de test*, puis renseigner les trois variables `GOOGLE_*`
+et relancer l'API. Sans elles, le bouton « Continuer avec Google » est masqué
+et tout le reste fonctionne.
+
+## Commandes
+
+| Commande | Rôle |
+| --- | --- |
+| `npm run start:dev` | API avec rechargement automatique |
+| `npm run build` puis `npm run start:prod` | version compilée (`dist/`) |
+| `npm run db:up` / `db:down` | démarre / arrête PostgreSQL et Mailpit |
+| `npm run db:reset` | arrête et **efface** la base locale |
+| `npm run migration:run` | applique les migrations en attente |
+| `npm run migration:revert` | annule la dernière migration |
+| `npm run migration:generate -- src/core/database/migrations/NomDeLaMigration` | génère une migration à partir des entités modifiées |
+| `npm run seed` | données de démonstration (avec `SEED_PASSWORD`) |
+| `npm test` / `npm run test:cov` | tests unitaires / avec couverture (`coverage/`) |
+| `npm run lint` / `npm run typecheck` | ESLint (avec correction) / vérification TypeScript |
+| `npm run format` | Prettier |
+| `npm run monitoring:up` | Prometheus, Grafana et Uptime Kuma en local (voir [monitoring/README.md](monitoring/README.md)) |
+
+## Base de données et migrations
+
+Le schéma est géré **uniquement par migrations** (`synchronize` désactivé) :
+`src/core/database/migrations/`. Après une modification d'entité, générer une
+migration, la relire, puis l'appliquer avec `npm run migration:run`. Les données
+du conteneur sont conservées dans le volume Docker `postgres_data` entre deux
+redémarrages.
+
+## Tests et qualité
+
+- **Tests unitaires** (Jest) à côté du code (`*.spec.ts`) : cas d'usage, gardes,
+  validation, filtres. Les tests de bout en bout (API et navigateur) sont dans
+  [patrimoine-os-e2e](https://github.com/Nasraoui1/patrimoine-os-e2e).
+- **Avant chaque commit** (Husky + lint-staged) : ESLint et Prettier sur les
+  fichiers modifiés. **Avant chaque push** : vérification TypeScript et tests.
+- **CI** (GitHub Actions, `.github/workflows/ci.yml`) : lint, typage, tests,
+  build, puis publication de l'image Docker.
+
+## Dépannage
+
+| Symptôme | Cause et solution |
+| --- | --- |
+| `Invalid environment configuration: … JWT_ACCESS_SECRET` | secret absent ou trop court : en générer un (voir l'étape 3) |
+| `ECONNREFUSED 127.0.0.1:5432` | la base n'est pas démarrée : `npm run db:up`, puis `npm run db:ps` doit afficher `healthy` |
+| `password authentication failed` | le conteneur a été créé avec d'autres identifiants : `npm run db:reset` (efface la base), puis `npm run db:up` |
+| `port is already allocated` (5432) | un PostgreSQL local occupe le port : l'arrêter, ou changer `DB_PORT` dans `.env.dev` (le conteneur suit) |
+| Le site affiche « Serveur injoignable » | API arrêtée, ou origine du site absente de `CORS_ORIGIN` (relancer l'API après modification) |
+| Pas d'e-mail de vérification | les e-mails ne partent pas en local : les lire sur http://localhost:8026 |
+| `429 Too Many Requests` | limites de débit (ex. 5 connexions par minute) : patienter une minute |
 
 ## Production
 
-L'image Docker (`Dockerfile`) est construite et publiée sur GHCR par la CI à
-chaque push sur `develop`, puis déployée sur le serveur. Infrastructure,
-variables et procédure : dépôt
-[patrimoine-os-infra](https://github.com/Nasraoui1/patrimoine-os-infra).
+Le `Dockerfile` construit une image de production (utilisateur non root,
+healthcheck sur `/api/v1/health`). En production, définir `NODE_ENV=production`,
+`DB_RUN_MIGRATIONS=true` (migrations au démarrage), `TRUST_PROXY=1` derrière un
+reverse proxy, les identifiants SMTP réels et l'URI de redirection Google du
+domaine public. Swagger est désactivé et `/metrics` n'est accessible qu'avec
+`METRICS_TOKEN`.
 
-| Variable | Rôle |
-| --- | --- |
-| `DB_RUN_MIGRATIONS=true` | applique les migrations au démarrage |
-| `TRUST_PROXY=1` | adresse réelle du client derrière Traefik (limites de débit) |
-| `SENTRY_DSN` | signalement des erreurs vers GlitchTip (désactivé si vide) |
-
-Données de démonstration (comptes `@patrimoine-os.example`, biens, baux,
-loyers dont un en retard, incident, candidature) :
+Données de démonstration dans le conteneur :
 
 ```bash
-SEED_PASSWORD='…12 caractères minimum…' npm run seed                      # développement
-docker compose exec -e SEED_PASSWORD='…' api node dist/core/database/seed.js   # production
+docker compose exec -e SEED_PASSWORD='…' api node dist/core/database/seed.js
 ```
