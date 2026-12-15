@@ -36,7 +36,7 @@ export class MailService {
     const html = `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 8px;">
         <h2 style="color: #3b82f6; margin-top: 0;">Bienvenue sur PatrimoineOS !</h2>
-        <p>Bonjour ${firstName},</p>
+        <p>Bonjour ${escapeHtml(firstName)},</p>
         <p>Merci pour votre inscription. Afin de confirmer votre compte et sécuriser vos accès, veuillez cliquer sur le bouton ci-dessous :</p>
         <div style="text-align: center; margin: 32px 0;">
           <a href="${verifyUrl}" style="background-color: #3b82f6; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">
@@ -75,7 +75,7 @@ export class MailService {
     const html = `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 8px;">
         <h2 style="color: #ef4444; margin-top: 0;">Réinitialisation de mot de passe</h2>
-        <p>Bonjour ${firstName},</p>
+        <p>Bonjour ${escapeHtml(firstName)},</p>
         <p>Nous avons reçu une demande de réinitialisation de mot de passe pour votre compte PatrimoineOS.</p>
         <div style="text-align: center; margin: 32px 0;">
           <a href="${resetUrl}" style="background-color: #ef4444; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">
@@ -114,7 +114,7 @@ export class MailService {
     const html = `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 8px;">
         <h2 style="color: #6366f1; margin-top: 0;">Connexion instantanée par Lien Magique</h2>
-        <p>Bonjour ${firstName},</p>
+        <p>Bonjour ${escapeHtml(firstName)},</p>
         <p>Vous avez demandé à vous connecter à <strong>PatrimoineOS</strong> sans saisir votre mot de passe.</p>
         <div style="text-align: center; margin: 32px 0;">
           <a href="${magicUrl}" style="background-color: #6366f1; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block;">
