@@ -53,6 +53,12 @@ const envSchema = z.object({
   SMTP_USER: z.string().optional(),
   SMTP_PASSWORD: z.string().optional(),
   MAIL_FROM: z.string().default('PatrimoineOS <no-reply@patrimoine-os.fr>'),
+  // Boîte qui reçoit les messages du formulaire de contact (demandes RGPD
+  // comprises). Sans elle, le formulaire répond 503 au lieu de perdre le message.
+  CONTACT_EMAIL: z.preprocess(
+    (v) => (v === '' ? undefined : v),
+    z.email().optional(),
+  ),
   FRONTEND_URL: z.string().url().default('http://localhost:5173'),
 
   // Connexion Google (OpenID Connect) : désactivée si l'un des trois manque.

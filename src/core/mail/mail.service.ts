@@ -354,14 +354,44 @@ export class MailService {
     );
   }
 
+  /** Message du formulaire de contact : « Répondre » écrit à son auteur. */
+  async sendContactMessageEmail(
+    to: string,
+    contact: { name: string; email: string; subject: string; message: string },
+  ): Promise<boolean> {
+    const html = `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; border: 1px solid #e5e7eb; border-radius: 8px;">
+        <h2 style="color: #3b82f6; margin-top: 0;">${escapeHtml(contact.subject)}</h2>
+        <p><strong>${escapeHtml(contact.name)}</strong> (${escapeHtml(contact.email)}) a écrit :</p>
+        <p style="white-space: pre-line; background: #f9fafb; padding: 12px; border-radius: 6px;">${escapeHtml(contact.message)}</p>
+        <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 24px 0;" />
+        <p style="color: #9ca3af; font-size: 12px;">Message envoyé depuis le formulaire de contact de PatrimoineOS. L'adresse de l'expéditeur n'est pas vérifiée : contrôlez son identité avant de donner suite à une demande RGPD.</p>
+      </div>
+    `;
+    return this.send(
+      to,
+      `Contact - ${contact.subject}`,
+      html,
+      'contact message',
+      contact.email,
+    );
+  }
+
   private async send(
     to: string,
     subject: string,
     html: string,
     kind: string,
+    replyTo?: string,
   ): Promise<boolean> {
     try {
-      await this.transporter.sendMail({ from: this.from, to, subject, html });
+      await this.transporter.sendMail({
+        from: this.from,
+        to,
+        replyTo,
+        subject,
+        html,
+      });
       this.logger.log(`${kind} email sent to ${to}`);
       return true;
     } catch (error) {

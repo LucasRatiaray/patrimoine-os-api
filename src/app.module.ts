@@ -14,6 +14,7 @@ import { AdminModule } from './modules/admin/admin.module';
 import { ApplicationsModule } from './modules/applications/applications.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { ChatModule } from './modules/chat/chat.module';
+import { ContactModule } from './modules/contact/contact.module';
 import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { IncidentsModule } from './modules/incidents/incidents.module';
 import { LeasesModule } from './modules/leases/leases.module';
@@ -51,6 +52,7 @@ import { TenantsModule } from './modules/tenants/tenants.module';
     IncidentsModule,
     ApplicationsModule,
     ChatModule,
+    ContactModule,
     NotificationsModule,
   ],
   controllers: [],

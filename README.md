@@ -189,6 +189,7 @@ développement.
 | `SMTP_HOST` / `SMTP_PORT` | non | `localhost` / `1026` | serveur d'envoi (Mailpit en local) |
 | `SMTP_USER` / `SMTP_PASSWORD` | non | vide | authentification SMTP (production) |
 | `MAIL_FROM` | non | `PatrimoineOS <no-reply@patrimoine-os.fr>` | expéditeur des e-mails |
+| `CONTACT_EMAIL` | non | `contact@example.com` | boîte qui reçoit les messages du formulaire de contact ; sans elle, le formulaire répond 503 |
 | `UPLOAD_DIR` | non | `storage/uploads` | dossier des fichiers déposés |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` / `GOOGLE_REDIRECT_URI` | non | vides | connexion Google, désactivée si l'un manque (voir ci-dessous) |
 | `METRICS_TOKEN` | non | vide | jeton Bearer de `/api/v1/metrics` ; sans lui : ouvert en dev, 404 en production |
@@ -286,6 +287,7 @@ Variables propres à la production :
 | `DB_RUN_MIGRATIONS=true` | applique les migrations au démarrage |
 | `TRUST_PROXY=1` | adresse réelle du client derrière Traefik (limites de débit) |
 | `SMTP_*`, `MAIL_FROM` | envoi des e-mails (vérification, liens magiques, réinitialisation) |
+| `CONTACT_EMAIL` | boîte lue par l'équipe, qui reçoit les messages du formulaire de contact |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` | connexion Google (désactivée si l'une manque) |
 | `SENTRY_DSN` | signalement des erreurs vers Sentry (désactivé si vide) |
 
