@@ -52,7 +52,7 @@ const envSchema = z.object({
   SMTP_PORT: z.coerce.number().int().positive().max(65535).default(1026),
   SMTP_USER: z.string().optional(),
   SMTP_PASSWORD: z.string().optional(),
-  MAIL_FROM: z.string().default('PatrimoineOS <no-reply@patrimoine-os.fr>'),
+  MAIL_FROM: z.string().default('PatrimoineOS <no-reply@example.com>'),
   // Boîte qui reçoit les messages du formulaire de contact (demandes RGPD
   // comprises). Sans elle, le formulaire répond 503 au lieu de perdre le message.
   CONTACT_EMAIL: z.preprocess(

@@ -188,7 +188,7 @@ développement.
 | `REFRESH_TOKEN_TTL_DAYS` | oui | `7` | durée de la session (1 à 90 jours) |
 | `SMTP_HOST` / `SMTP_PORT` | non | `localhost` / `1026` | serveur d'envoi (Mailpit en local) |
 | `SMTP_USER` / `SMTP_PASSWORD` | non | vide | authentification SMTP (production) |
-| `MAIL_FROM` | non | `PatrimoineOS <no-reply@patrimoine-os.fr>` | expéditeur des e-mails |
+| `MAIL_FROM` | non | `PatrimoineOS <no-reply@example.com>` | expéditeur des e-mails |
 | `CONTACT_EMAIL` | non | `contact@example.com` | boîte qui reçoit les messages du formulaire de contact ; sans elle, le formulaire répond 503 |
 | `UPLOAD_DIR` | non | `storage/uploads` | dossier des fichiers déposés |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` / `GOOGLE_REDIRECT_URI` | non | vides | connexion Google, désactivée si l'un manque (voir ci-dessous) |
