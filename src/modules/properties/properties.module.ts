@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { Incident } from '../incidents/entities/incident.entity';
 import { Lease } from '../leases/entities/lease.entity';
 import { PropertiesController } from './controllers/properties.controller';
 import { PropertyComparison } from './entities/property-comparison.entity';
@@ -8,6 +9,7 @@ import { Property } from './entities/property.entity';
 import { ActiveLeaseReader } from './services/active-lease.reader';
 import { CreatePropertyUseCase } from './use-cases/create-property.use-case';
 import { DeletePropertyUseCase } from './use-cases/delete-property.use-case';
+import { GetPropertyHistoryUseCase } from './use-cases/get-property-history.use-case';
 import { GetPropertyUseCase } from './use-cases/get-property.use-case';
 import { ListPropertiesUseCase } from './use-cases/list-properties.use-case';
 import { UpdatePropertyUseCase } from './use-cases/update-property.use-case';
@@ -32,6 +34,7 @@ import {
       PropertyFile,
       PropertyComparison,
       Lease,
+      Incident,
     ]),
   ],
   controllers: [PropertiesController],
@@ -39,6 +42,7 @@ import {
     ActiveLeaseReader,
     ListPropertiesUseCase,
     GetPropertyUseCase,
+    GetPropertyHistoryUseCase,
     CreatePropertyUseCase,
     UpdatePropertyUseCase,
     DeletePropertyUseCase,

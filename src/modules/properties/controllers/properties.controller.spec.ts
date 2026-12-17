@@ -47,6 +47,7 @@ function setup() {
     addComparison: jest.fn(),
     getComparison: jest.fn(),
     deleteComparison: jest.fn(),
+    history: jest.fn(),
     leases: jest.fn().mockResolvedValue(new Map()),
     files: jest.fn().mockResolvedValue(new Map()),
     comparisons: jest.fn().mockResolvedValue(new Map()),
@@ -70,11 +71,27 @@ function setup() {
     useCase(mocks.addComparison),
     useCase(mocks.getComparison),
     useCase(mocks.deleteComparison),
+    useCase(mocks.history),
   );
   return { controller, ...mocks };
 }
 
 describe('PropertiesController - biens', () => {
+  it('renvoie l’historique du bien, ou 404 si le bien est introuvable', async () => {
+    const { controller, history } = setup();
+    history.mockResolvedValueOnce(ok([{ id: 'repair-1' }]));
+    expect(await controller.history(owner, 'prop-1')).toEqual([
+      { id: 'repair-1' },
+    ]);
+    expect(history).toHaveBeenCalledWith('owner-1', 'prop-1');
+
+    history.mockResolvedValueOnce(err({ code: 'PROPERTY_NOT_FOUND' }));
+    expect(await refusal(controller.history(owner, 'prop-1'))).toEqual([
+      404,
+      'Bien introuvable.',
+    ]);
+  });
+
   it('complète chaque bien de la page avec son bail, ses fichiers et ses comparatifs', async () => {
     const { controller, list, leases, files, comparisons } = setup();
     list.mockResolvedValue({

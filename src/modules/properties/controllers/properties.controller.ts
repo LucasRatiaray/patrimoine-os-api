@@ -45,6 +45,7 @@ import {
   PaginatedPropertiesResponseDto,
   PropertyResponseDto,
 } from '../dto/property-response.dto';
+import { PropertyHistoryEventDto } from '../dto/property-history-response.dto';
 import { UpdatePropertyDto } from '../dto/update-property.dto';
 import { UploadPropertyFilesDto } from '../dto/upload-property-files.dto';
 import { PropertyFileKind } from '../entities/property-file.entity';
@@ -55,6 +56,7 @@ import {
   type StatusManagedByLease,
 } from '../use-cases/create-property.use-case';
 import { DeletePropertyUseCase } from '../use-cases/delete-property.use-case';
+import { GetPropertyHistoryUseCase } from '../use-cases/get-property-history.use-case';
 import {
   GetPropertyUseCase,
   type PropertyNotFound,
@@ -141,6 +143,7 @@ export class PropertiesController {
     private readonly addComparison: AddComparisonUseCase,
     private readonly getComparison: GetComparisonUseCase,
     private readonly deleteComparison: DeleteComparisonUseCase,
+    private readonly getHistory: GetPropertyHistoryUseCase,
   ) {}
 
   /**
@@ -193,6 +196,19 @@ export class PropertiesController {
     const property = unwrap(await this.getProperty.execute(current.id, id));
     const [response] = await this.present([property]);
     return response;
+  }
+
+  @Get(':id/history')
+  @ApiOperation({
+    summary: 'Historique du bien : baux, travaux et incidents (récent d’abord)',
+  })
+  @ApiResponse({ status: 200, type: [PropertyHistoryEventDto] })
+  @ApiResponse({ status: 404, description: 'Bien introuvable' })
+  async history(
+    @CurrentUser() current: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<PropertyHistoryEventDto[]> {
+    return unwrap(await this.getHistory.execute(current.id, id));
   }
 
   @Post()
