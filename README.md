@@ -100,7 +100,6 @@ Ports utilisés en local : **3000** (API), **5432** (PostgreSQL), **1026**
 # 1. Récupérer le code
 git clone https://github.com/LucasRatiaray/patrimoine-os-api.git
 cd patrimoine-os-api
-git checkout develop          # branche d'intégration
 
 # 2. Installer les dépendances
 npm install
